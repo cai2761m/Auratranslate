@@ -4,6 +4,7 @@
     "use strict";
     const App = globalThis.YTBTImmersive;
     if (!App) return;
+    const INLINE_EXCLUDED_SELECTOR = `${App.NON_CONTENT_SELECTOR}, [data-ytbt-immersive-translation], [aria-hidden='true']`;
 
     function prepareOutlineLabel(element) {
         if (!element.matches("#pagenav-content a[href]")) return element;
@@ -20,9 +21,9 @@
 
     function mathSourceText(node) {
         const tex = node.querySelector('annotation[encoding="application/x-tex"]');
-        if (tex) return tex.textContent.trim();
+        if (tex) return App.cloneWithoutNonContent(tex).textContent.trim();
         const source = (node.matches("math") ? node : node.querySelector("math")) || node;
-        const clone = source.cloneNode(true);
+        const clone = App.cloneWithoutNonContent(source);
         for (const annotation of clone.querySelectorAll("annotation, annotation-xml")) annotation.remove();
         return clone.textContent.trim();
     }
@@ -62,7 +63,7 @@
 
         function visit(node) {
             if (node.nodeType === Node.TEXT_NODE) return node.textContent;
-            if (node.nodeType !== Node.ELEMENT_NODE || node.matches("[data-ytbt-immersive-translation], [aria-hidden='true'], script, style")) return "";
+            if (node.nodeType !== Node.ELEMENT_NODE || node.matches(INLINE_EXCLUDED_SELECTOR)) return "";
             if (node.matches(App.OUTLINE_DECORATION_SELECTOR)) return "";
             if (node.matches(App.MATH_SELECTOR)) {
                 const key = `MATH_${formats.size}`;
@@ -88,8 +89,9 @@
                 }
             }
             const literal = /^(CODE|KBD|SAMP)$/.test(node.tagName);
-            formats.set(key, {template, literal, sourceText: node.textContent});
-            const content = literal ? node.textContent : Array.from(node.childNodes, visit).join("");
+            const sourceText = literal ? App.cloneWithoutNonContent(node).textContent : undefined;
+            formats.set(key, {template, literal, sourceText});
+            const content = literal ? sourceText : Array.from(node.childNodes, visit).join("");
             return `[[YTBT_${key}]]${content}[[/YTBT_${key}]]`;
         }
 

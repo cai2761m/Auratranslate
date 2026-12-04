@@ -118,10 +118,9 @@
         "[role='tablist']",
         ".dropdown-content"
     ].join(",");
+    const NON_CONTENT_SELECTOR = "script, style, noscript, template";
     const SKIP_SELECTOR = [
-        "script",
-        "style",
-        "noscript",
+        NON_CONTENT_SELECTOR,
         "svg",
         "canvas",
         "pre",
@@ -294,7 +293,7 @@
             if (!isVisible(root)) {
                 continue;
             }
-            const text = Core.normalizeSubtitleText(root.innerText || root.textContent || "");
+            const text = Core.normalizeSubtitleText(root.innerText ?? cloneWithoutNonContent(root).textContent);
             if (text.length >= MIN_TEXT_LENGTH) {
                 roots.push(root);
             }
@@ -456,8 +455,15 @@
         return rect.width > 0 && rect.height > 0;
     }
 
-    function extractReadableText(element) {
+    function cloneWithoutNonContent(element) {
         const clone = element.cloneNode(true);
+        // textContent includes scripts and styles even inside visible parents.
+        for (const node of clone.querySelectorAll(NON_CONTENT_SELECTOR)) node.remove();
+        return clone;
+    }
+
+    function extractReadableText(element) {
+        const clone = cloneWithoutNonContent(element);
         // KaTeX contains both visual HTML and MathML with a TeX annotation. Read
         // the formula once, before stripping its aria-hidden visual subtree.
         for (const formula of clone.querySelectorAll(App.MATH_SELECTOR)) {
@@ -520,10 +526,12 @@
     }
 
     Object.assign(App, {
+        NON_CONTENT_SELECTOR,
         TOC_SELECTOR,
         OUTLINE_DECORATION_SELECTOR,
         CALLOUT_SELECTOR,
         CALLOUT_TITLE_SELECTOR,
-        collectBlocks
+        collectBlocks,
+        cloneWithoutNonContent
     });
 })();

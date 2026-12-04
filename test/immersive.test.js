@@ -38,7 +38,7 @@ test("disabled deep context omits the page snapshot from all requests", async (t
 });
 
 async function translatePage(t, html, options = {}) {
-  const dom = new JSDOM(html, { url: "https://docs.flutter.dev/install/quick", runScripts: "outside-only", pretendToBeVisual: true });
+  const dom = new JSDOM(html, { url: options.url || "https://docs.flutter.dev/install/quick", runScripts: "outside-only", pretendToBeVisual: true });
   t.after(() => dom.window.close());
   const { window } = dom;
   const requests = [];
@@ -242,6 +242,30 @@ test("UI wrappers cannot bypass exclusion through title or leaf heuristics", asy
   assert.deepEqual(texts, ["Read the application guide", "Use readAsString() to read the entire file from this detailed guide."]);
   assert.equal(document.querySelector(".page-title [data-ytbt-immersive-translation], .control-heading [data-ytbt-immersive-translation], .nav-wrapper [data-ytbt-immersive-translation]"), null);
   assert.equal(document.querySelectorAll("article [data-ytbt-state='done']").length, 2);
+});
+
+test("page translation skips scripts and styles inside Codeforces sidebar and problem text", async (t) => {
+  let originalScript;
+  const { document, requests, texts } = await translatePage(t, `<div id="content">
+    <div id="favourite"><img class="toggle-favourite" alt="">
+      <script>document.querySelector('img.toggle-favourite').addEventListener('click', toggleFavourite);</script>
+    </div>
+    <p id="sidebar-note">You can practice problems from this contest.<style>.toggle-favourite { cursor: pointer; }</style><noscript>Enable JavaScript to practice.</noscript></p>
+    <p id="problem">Print every <em>remaining document</em> in the <code>queue<script>setupProblemStatement();</script></code>.</p>
+  </div>`, {
+    url: "https://codeforces.com/problemset/problem/2275/B",
+    setup(window) { originalScript = window.document.querySelector("#favourite script"); }
+  });
+
+  assert.deepEqual(texts, ["You can practice problems from this contest.", "Print every remaining document in the queue."]);
+  const problem = requests.at(-1).items.find((item) => item.sourceText.startsWith("Print every"));
+  assert.equal(problem.formattedText, "Print every [[YTBT_EM_0]]remaining document[[/YTBT_EM_0]] in the [[YTBT_CODE_1]]queue[[/YTBT_CODE_1]].");
+  for (const request of requests) {
+    assert.doesNotMatch(JSON.stringify(request), /toggle-favourite|toggleFavourite|setupProblemStatement|Enable JavaScript/);
+  }
+  assert.equal(document.querySelector("#favourite [data-ytbt-immersive-translation]"), null);
+  assert.equal(document.querySelector("#favourite script"), originalScript);
+  assert.equal(document.querySelectorAll("#sidebar-note > [data-ytbt-state='done'], #problem > [data-ytbt-state='done']").length, 2);
 });
 
 test("callout and outline exceptions preserve excluded navigation and controls", async (t) => {

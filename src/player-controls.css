@@ -52,6 +52,7 @@
 .ytbt-color-field input { width: 36px; height: 26px; padding: 2px; border: 1px solid #d7d7df; background: white; cursor: pointer; }
 .ytbt-player-ui .ytbt-text-button { padding: 4px; color: var(--ytbt-tools-accent); font-size: 12px; }
 .ytbt-tools-error { margin: 8px 14px; color: #a63434; font-size: 12px; overflow-wrap: anywhere; }
+.ytbt-asr-status { margin: 6px 14px 10px; color: #67636d; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .ytbt-tools-panel { display: flex; flex-direction: column; right: 16px; top: 80px; width: 360px; height: calc(100vh - 96px); max-width: calc(100vw - 16px); overflow: hidden; }
 .ytbt-panel-handle { cursor: grab; touch-action: none; user-select: none; flex-shrink: 0; }
 .ytbt-panel-tabs { display: flex; align-items: center; gap: 6px; padding: 5px 8px 0; border-bottom: 1px solid #e4e4e9; flex-shrink: 0; }
@@ -96,3 +97,4 @@
 .ytbt-player-ui[data-theme="dark"] :is(.ytbt-cue-row time, .ytbt-summary-status) { color: #b5a1ee; }
 .ytbt-player-ui[data-theme="dark"] .ytbt-cue-row[aria-current="true"] { background: #393045; }
 .ytbt-player-ui[data-theme="dark"] .ytbt-primary-button { background: #7252bd; }
+.ytbt-player-ui[data-theme="dark"] .ytbt-asr-status { color: #b4b1bc; }

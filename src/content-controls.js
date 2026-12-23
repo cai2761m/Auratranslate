@@ -97,6 +97,11 @@ function buildPlayerToolsProps(ui) {
         panelOpen: ui.panelOpen,
         view: ui.view,
         error: ui.error,
+        localAsr: {
+            enabled: state.settings.subtitleSource === "local-asr",
+            running: Boolean(state.localAsr && state.localAsr.running),
+            status: state.localAsr && state.localAsr.status || ""
+        },
         settings: {
             subtitleEnabled: state.settings.subtitleEnabled,
             subtitleDisplayMode: state.settings.subtitleDisplayMode,
@@ -164,6 +169,8 @@ function seekPlayerCue(cue) {
     if (!video) return;
     video.currentTime = cue.startMs / 1000;
     handleSeek();
+    // Highlight the selected sentence before the next 250 ms player poll.
+    renderPlayerTranscript();
 }
 
 function readPlayerSetting(input) {
@@ -241,7 +248,9 @@ async function handlePlayerControlAction(action) {
     } else if (action === "more") {
         ui.limit += 200;
         renderPlayerTranscript();
-    } else if (action === "load-captions") await loadPlayerToolCues();
+    } else if (action === "start-local-asr") await startLocalAsr();
+    else if (action === "cancel-local-asr") cancelLocalAsr();
+    else if (action === "load-captions") await loadPlayerToolCues();
     else if (action === "generate-summary") await requestPlayerSummary(false);
     else if (action === "copy-summary") {
         try {
@@ -288,7 +297,8 @@ function updatePlayerControls() {
     const videoId = getUrlVideoId() || state.videoId;
     const config = Core.resolveTranslationConfig(state.settings);
     const key = JSON.stringify([videoId, state.settings.sourceLanguage, state.settings.targetLanguage,
-        config.provider, config.model, config.baseUrl, state.settings.cacheVersion]);
+        config.provider, config.model, config.baseUrl, state.settings.cacheVersion,
+        state.settings.subtitleSource, state.settings.localAsrEngine, state.trackFingerprint]);
     if (!ui.data || ui.data.key !== key) {
         ui.data = {key, videoId, rawCues: [], loading: null, error: "", summary: "", summaryStatus: "", summarizing: false, cacheChecked: false};
         ui.activeCue = null;
@@ -313,6 +323,11 @@ async function loadPlayerToolCues() {
     if (!ui) return;
     const data = ui.data;
     if (!data || playerToolCues().length) return;
+    if (state.settings.subtitleSource === "local-asr") {
+        data.error = state.localAsr && state.localAsr.status || "请在 AuraTranslate 菜单中点击“生成本地字幕”。";
+        renderPlayerTranscript();
+        return;
+    }
     if (data.loading) return data.loading;
     data.error = "";
     data.loading = (async () => {

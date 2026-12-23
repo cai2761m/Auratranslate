@@ -34,18 +34,14 @@ export function TranslationSettings({
             className="settings-section"
             role="tabpanel"
             aria-labelledby={`tab-${page}`}
-            tabIndex={0}
             hidden={hidden}
         >
             <div className="section-heading">
-                <p className="section-kicker">
-                    {immersive ? "Webpage" : "YouTube / Google Drive"}
-                </p>
                 <h2>{immersive ? "沉浸式翻译" : "实时字幕"}</h2>
                 <p>
                     {immersive
-                        ? "在阅读的位置，呈现自然的双语对照。"
-                        : "为 YouTube 和 Google Drive 视频选择字幕翻译服务。"}
+                        ? "把网页正文翻译成双语对照。"
+                        : "为 YouTube 和 Google Drive 视频显示双语字幕。"}
                 </p>
             </div>
             {immersive ? (

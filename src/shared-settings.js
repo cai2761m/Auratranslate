@@ -69,6 +69,11 @@
         subtitleColor: "#ffffff",
         subtitleBackgroundOpacity: 0.88,
         subtitleEnabled: true,
+        subtitleSource: "youtube",
+        localAsrUrl: "http://127.0.0.1:8765",
+        localAsrToken: "",
+        localAsrEngine: "faster-whisper",
+        localAsrWhisperModel: "large-v3",
         subtitleTranslationMode: "economy",
         subtitleLookAheadMinutes: 2,
         subtitlePosition: null,
@@ -139,6 +144,10 @@
 
     // Human-readable labels for the languages the prompt references. Unknown
     // codes fall back to a safe default so the prompt always reads sensibly.
+    const TRANSLATION_LANGUAGES = Object.freeze({
+        "zh-CN": "简体中文", "zh-TW": "繁体中文", en: "英语", ja: "日语", ko: "韩语",
+        fr: "法语", de: "德语", es: "西班牙语", it: "意大利语", pt: "葡萄牙语", ru: "俄语"
+    });
     const LANGUAGE_LABELS = {
         "auto": "automatically detected source-language",
         "ja": "Japanese",
@@ -146,7 +155,11 @@
         "fr": "French",
         "de": "German",
         "es": "Spanish",
+        "it": "Italian",
+        "pt": "Portuguese",
+        "ru": "Russian",
         "en": "English",
+        "zh": "Chinese",
         "zh-CN": "Simplified Chinese",
         "zh-TW": "Traditional Chinese"
     };
@@ -538,6 +551,7 @@
     }
 
     Object.assign(Shared, {
+        TRANSLATION_LANGUAGES,
         SELECTION_TOOLBAR_ACTIONS,
         normalizeSelectionToolbar,
         normalizeSiteHostname,

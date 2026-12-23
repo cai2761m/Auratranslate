@@ -23,6 +23,7 @@
         // Progress stays hidden while translating: the panel only appears when the
         // pointer is on the floating control (or the open panel itself).
         pointerOverControl: false,
+        progress: null,
         mode: "idle",
         visible: true,
         translated: false,

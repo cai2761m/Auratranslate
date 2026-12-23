@@ -41,15 +41,15 @@ async function main() {
             fullPage: true,
             animations: "disabled"
         });
-        // Assert the intent -- dark mode actually darkens the surface -- instead of
+        // Assert the intent -- dark mode actually darkens the page -- instead of
         // pinning one hex value, which made every palette tweak a false regression.
         const darkSurface = await page
-            .locator(".panel")
+            .locator("body")
             .evaluate((el) => getComputedStyle(el).backgroundColor);
         const [r, g, b] = darkSurface.match(/\d+/g).map(Number);
         assert.ok(
             (r + g + b) / 3 < 64,
-            `dark mode should paint a dark panel surface, got ${darkSurface}`,
+            `dark mode should paint a dark page surface, got ${darkSurface}`,
         );
         await page.emulateMedia({colorScheme: "light"});
         await page.locator("#add-service").click();
@@ -133,9 +133,7 @@ async function main() {
         await page.emulateMedia({colorScheme: "light"});
         await page.locator("#more-toggle").click();
         await page.locator('[data-site-rule="always"]').click();
-        // The site-rule save is confirmed through #status, which the "more" screen
-        // hides alongside the translation controls. Wait on its text, not its
-        // visibility, so the persistence check still gates the screenshot.
+        // Wait for the site rule to persist before capturing the preference panel.
         await page.waitForFunction(
             () => document.querySelector("#status")?.textContent.includes("设置已保存"),
         );
@@ -161,6 +159,10 @@ async function main() {
             path: path.join(screenshots, "popup.png"),
             animations: "disabled",
         });
+        await page.locator("#translate-page").click();
+        await page.locator("#translate-label").filter({hasText: "显示网页译文"}).waitFor();
+        await page.locator("#translate-page").click();
+        await page.locator("#translate-label").filter({hasText: "隐藏网页译文"}).waitFor();
 
         // Appearance: the preference cycles system -> light -> dark -> system, an
         // explicit choice overrides the OS, and "system" tracks OS changes live.

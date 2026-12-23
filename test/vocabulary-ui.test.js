@@ -51,6 +51,78 @@ test("notes persist and a save from another tab refreshes an open notebook", asy
     await waitFor(() => f.document.querySelectorAll(".vocabulary-entry").length === 2);
 });
 
+test("saved phonetics, parts of speech and bilingual examples remain readable in the notebook", async t => {
+    const f = await open(t, [word("bank", "银行", {wordDetails: {phonetic: "/bæŋk/", language: "en",
+        meanings: [{partOfSpeech: "n.", meaning: "金融机构"}],
+        examples: [{text: "She works at a bank.", translation: "她在银行工作。"}]}})]);
+    const details = f.$(".vocabulary-word-details");
+    assert.match(details.textContent, /bæŋk/);
+    assert.match(details.textContent, /n\. 金融机构/);
+    assert.match(details.textContent, /She works at a bank/);
+    assert.match(details.textContent, /她在银行工作/);
+});
+
+test("review uses the filtered pool, persists grades and lets the user retry missed cards", async t => {
+    const f = await open(t, [word("bank", "银行"), word("bank", "河岸"), word("river", "河流")]);
+    setValue(f.field("vocabulary-search"), "河");
+    setValue(f.field("vocabulary-filter"), "learning");
+    click(f.field("start-review"));
+    assert.ok(f.field("settings-form").hasAttribute("inert"));
+    assert.equal(f.$("#review-dialog progress").max, 2);
+    assert.equal(f.$(".review-answer"), null);
+    click(f.field("review-reveal"));
+    const first = f.$(".review-answer strong").textContent;
+    assert.match(first, /河/);
+    click(f.field("review-again"));
+    await waitFor(() => f.field("review-reveal"));
+    assert.equal(f.document.activeElement.id, "review-reveal");
+    assert.equal(f.$("#review-dialog progress").value, 1);
+    click(f.field("review-reveal"));
+    assert.notEqual(f.$(".review-answer strong").textContent, first);
+    dispatch(f.document.activeElement, new f.window.KeyboardEvent("keydown", {key: "ArrowRight", bubbles: true}));
+    await waitFor(() => f.field("review-retry"));
+    assert.equal(f.document.querySelectorAll(".vocabulary-entry").length, 1);
+    click(f.field("review-retry"));
+    click(f.field("review-reveal"));
+    assert.equal(f.$(".review-answer strong").textContent, first);
+    click(f.field("review-mastered"));
+    await waitFor(() => f.$(".review-front").textContent.includes("本轮复习完成"));
+    dispatch(f.document.activeElement, new f.window.KeyboardEvent("keydown", {key: "Escape", bubbles: true}));
+    await waitFor(() => !f.field("review-dialog"));
+    assert.equal(f.data.auraVocabulary.entries.filter(item => item.learned).length, 2);
+    assert.equal(f.field("start-review").disabled, true);
+    assert.equal(f.requests.length, 0);
+});
+
+test("review keeps a failed grade on screen and handles deletion in another tab", async t => {
+    const f = await open(t, [word("bank", "银行", {notes: "账户"})]);
+    click(f.field("start-review"));
+    click(f.field("review-reveal"));
+    f.hooks.failWrite = true;
+    click(f.field("review-mastered"));
+    await waitFor(() => f.$("#review-dialog [role=alert]"));
+    assert.match(f.$(".review-answer").textContent, /账户/);
+    assert.equal(f.field("review-mastered").disabled, false);
+    assert.equal(f.data.auraVocabulary.entries[0].learned, false);
+    f.hooks.failWrite = false;
+    await f.send({type: "VOCABULARY", action: "remove", id: f.data.auraVocabulary.entries[0].id});
+    await waitFor(() => f.$(".review-front").textContent.includes("已移除"));
+    assert.equal(f.$(".review-answer"), null);
+});
+
+test("notebook sorting and learned changes preserve draft notes and review is capped at ten", async t => {
+    const f = await open(t, [word("zebra", "斑马"), ...Array.from({length: 11}, (_, i) => word("apple-" + i, "苹果"))]);
+    setValue(f.field("vocabulary-order"), "alphabetical");
+    assert.equal(f.$(".vocabulary-entry h3").textContent, "apple-0");
+    setValue(f.$("textarea"), "未保存的笔记");
+    click(f.$(".vocabulary-entry-actions .secondary"));
+    await waitFor(() => f.$(".vocabulary-badge.learned"));
+    assert.equal(f.$("textarea").value, "未保存的笔记");
+    click(f.field("start-review"));
+    assert.equal(f.$("#review-dialog progress").max, 10);
+    assert.notEqual(f.$(".review-front h3").textContent, "apple-0");
+});
+
 test("JSON exports the complete book with metadata, and CSV escapes quotes and spreadsheet formulas", async t => {
     const f = await open(t, [word(), word('=HYPERLINK("x")', '引号 "与逗号,')]);
     const blobs = [], downloads = [];

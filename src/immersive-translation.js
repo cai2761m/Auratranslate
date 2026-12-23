@@ -120,6 +120,7 @@
         // an expansion event to restart failed or ambiguously delivered requests.
         if (appendOutlines && (!state.translated || state.mode !== "done" || !state.visible)) return;
         const previousMode = state.mode;
+        state.progress = null;
         App.updateBallMode("translating");
         await state.preferencesReady;
         syncPageIdentity();
@@ -165,6 +166,7 @@
         state.visible = true;
         document.documentElement.classList.remove("ytbt-immersive-hidden");
         App.updateBallMode("translating");
+        state.progress = {completed: 0, total: blocks.length};
         App.showStatus(`Translating 0/${blocks.length} blocks...`, true);
 
         for (const block of blocks) {
@@ -192,6 +194,7 @@
                         missing.push(block);
                     }
                 }
+                state.progress = {completed: translatedCount, total: blocks.length};
                 App.showStatus(`Translating ${translatedCount}/${blocks.length} blocks...`, true);
                 return missing;
             };

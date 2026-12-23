@@ -111,6 +111,8 @@ function setValue(element, value) {
   const prototype =
     element.tagName === "SELECT"
       ? window.HTMLSelectElement.prototype
+      : element.tagName === "TEXTAREA"
+      ? window.HTMLTextAreaElement.prototype
       : window.HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(prototype, "value").set.call(element, value);
   dispatch(

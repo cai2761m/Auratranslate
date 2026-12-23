@@ -57,6 +57,9 @@ function normalizeSettings(settings) {
     merged.subtitleBackgroundOpacity = Number.isFinite(Number(merged.subtitleBackgroundOpacity))
         ? Math.min(1, Math.max(0, Number(merged.subtitleBackgroundOpacity))) : 0.88;
     merged.subtitleEnabled = merged.subtitleEnabled !== false;
+    merged.subtitleSource = merged.subtitleSource === "local-asr" ? "local-asr" : "youtube";
+    merged.localAsrEngine = ["parakeet", "qwen3-asr", "faster-whisper"].includes(merged.localAsrEngine)
+        ? merged.localAsrEngine : "faster-whisper";
     merged.subtitleTranslationMode = merged.subtitleTranslationMode === "full" ? "full" : "economy";
     merged.subtitleLookAheadMinutes = [1, 2, 3].includes(Number(merged.subtitleLookAheadMinutes))
         ? Number(merged.subtitleLookAheadMinutes) : 2;
@@ -108,6 +111,10 @@ function bindStorageChanges() {
         state.settings = normalizeSettings(state.settings);
         applySettings();
 
+        if (changes.subtitleEnabled && !state.settings.subtitleEnabled && typeof stopLocalAsr === "function") {
+            stopLocalAsr();
+        }
+
         const realtimeApiChanged = Boolean(
             changes.deepseekApiKey ||
             changes.translationServices ||
@@ -120,6 +127,7 @@ function bindStorageChanges() {
             changes.translationJsonResponse
         );
         const needsSentenceSegmentationReload = Boolean(
+            changes.subtitleSource || changes.localAsrUrl || changes.localAsrToken || changes.localAsrEngine || changes.localAsrWhisperModel ||
             changes.llmSentenceSegmentationEnabled ||
             changes.sourceLanguage ||
             changes.targetLanguage ||
@@ -439,6 +447,10 @@ async function handlePlayerResponse(payload) {
     state.lastPlayerResponse = payload;
     const tracks = Array.isArray(payload.captionTracks) ? payload.captionTracks : [];
     const transcript = payload.transcript || null;
+    if (state.settings.subtitleSource === "local-asr") {
+        await setupLocalAsrVideo(videoId);
+        return;
+    }
     const track = selectSourceTrack(tracks);
 
     if (!track && !hasTranscriptApi(transcript)) {

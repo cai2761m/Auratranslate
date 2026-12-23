@@ -1,8 +1,10 @@
 import {Core} from "../shared/settings";
+import {LocalAsrSettings} from "./LocalAsrSettings";
 
 export function SubtitlePreferences({settings, update}) {
     return (
         <>
+            <LocalAsrSettings settings={settings} update={update}/>
             <h3 className="preference-heading">翻译与处理</h3>
             <div className="grid">
                 <label className="field">
@@ -91,6 +93,12 @@ export function SubtitlePreferences({settings, update}) {
                         }
                     >
                         <option value="en">English</option>
+                        <option value="zh">中文</option>
+                        <option value="ja">日本語</option>
+                        <option value="ko">한국어</option>
+                        <option value="de">Deutsch</option>
+                        <option value="fr">Français</option>
+                        <option value="es">Español</option>
                     </select>
                 </label>
 

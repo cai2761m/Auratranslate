@@ -75,7 +75,9 @@ function syncVideoWithLocation() {
     setStatus("正在切换视频并读取字幕...");
     requestPlayerResponse();
 
-    if (state.settings.subtitleEnabled && hasTranscriptApi(transcript)) {
+    if (state.settings.subtitleEnabled && state.settings.subtitleSource === "local-asr") {
+        setupLocalAsrVideo(urlVideoId);
+    } else if (state.settings.subtitleEnabled && hasTranscriptApi(transcript)) {
         loadCaptionTrack(urlVideoId, null, trackFingerprint, transcript);
     }
 }

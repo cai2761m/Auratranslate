@@ -238,7 +238,6 @@ test("transcript searches both languages, seeks, highlights, and does not call A
     setFieldValue(search, "第二");
     f.$(".ytbt-cue-row").click();
     assert.equal(f.win.state.video.currentTime, 10);
-    f.win.renderPlayerTranscript();
     assert.equal(f.$(".ytbt-cue-row").getAttribute("aria-current"), "true");
     assert.equal(f.win.state.settings.subtitleEnabled, false);
     assert.deepEqual(f.calls, []);
@@ -256,10 +255,9 @@ test("cached paragraphs split only into complete sentences shared by the list an
     const rows = [...f.win.document.querySelectorAll(".ytbt-cue-row")];
     assert.equal(rows.length, parts.length);
     rows[1].click();
-    f.win.renderPlayerTranscript();
+    assert.equal(rows[1].getAttribute("aria-current"), "true", "seek updates the list before the next poll");
     f.win.updateOverlay();
     assert.equal(f.win.state.video.currentTime, parts[1].startMs / 1000);
-    assert.equal(rows[1].getAttribute("aria-current"), "true");
     assert.equal(f.$(".ytbt-en").textContent, parts[1].displaySourceText);
     assert.equal(f.$(".ytbt-cn").textContent, parts[1].translatedText);
     const search = f.$(".ytbt-transcript-search");

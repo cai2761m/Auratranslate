@@ -7,7 +7,8 @@
     if (!Core || !globalThis.chrome?.runtime || globalThis.YTBTSelection) return;
     const state = {ready: false, enabled: true, revision: 0, selection: null, host: null,
         shadow: null, container: null, view: null, result: null, translating: false, saving: false,
-        saved: false, error: "", toolbar: Core.normalizeSelectionToolbar(), copied: false, toolbarError: ""};
+        saved: false, error: "", toolbar: Core.normalizeSelectionToolbar(), copied: false, toolbarError: "",
+        cardPosition: null, cardSize: null, gesture: null, speech: null, speaking: false, speechError: ""};
     globalThis.YTBTSelection = {state, dismiss};
     let timer;
     const EDITABLE = "input,textarea,select,[contenteditable]:not([contenteditable='false']),[role='textbox']";
@@ -20,12 +21,15 @@
 
     function dismiss() {
         clearTimeout(timer);
+        endGeometry();
+        stopSpeech();
         state.revision++;
         state.host?.remove();
         const view = state.view;
         state.view = null;
         Object.assign(state, {host: null, shadow: null, container: null, selection: null, result: null,
-            translating: false, saving: false, saved: false, error: "", copied: false, toolbarError: ""});
+            translating: false, saving: false, saved: false, error: "", copied: false, toolbarError: "",
+            cardPosition: null, speechError: ""});
         if (view) view.unmount();
     }
 
@@ -51,7 +55,7 @@
     }
 
     function capture() {
-        if (!state.ready || !state.enabled) return;
+        if (!state.ready || !state.enabled || state.gesture) return;
         // Selecting/copying the result or focusing its buttons keeps the card open.
         if (document.activeElement === state.host || window.getSelection()?.anchorNode?.getRootNode() === state.shadow ||
             state.host?.contains(window.getSelection()?.anchorNode)) return;
@@ -69,7 +73,8 @@
         render();
     }
 
-    function schedule() {
+    function schedule(event) {
+        if (event?.composedPath().includes(state.host)) return;
         clearTimeout(timer);
         timer = setTimeout(capture, 160);
     }
@@ -102,7 +107,11 @@
             error: state.error,
             copied: state.copied,
             toolbarError: state.toolbarError,
-            onAction: handleSelectionAction
+            speaking: state.speaking,
+            speechError: state.speechError,
+            onAction: handleSelectionAction,
+            onGeometryStart: startGeometry,
+            onGeometryKey: geometryKey
         };
     }
 
@@ -112,6 +121,7 @@
         else if (action === "vocabulary" || action === "book") openBook();
         else if (action === "save") saveWord();
         else if (action === "dismiss") dismiss();
+        else if (action === "pronounce") pronounce();
     }
 
     function render() {
@@ -121,6 +131,15 @@
         if (focusedAction) state.shadow.querySelector(`[data-action="${focusedAction}"]`)?.focus();
         position();
     }
+
+    function viewportBounds() {
+        const viewport = window.visualViewport;
+        const left = (viewport?.offsetLeft || 0) + 8, top = (viewport?.offsetTop || 0) + 8;
+        return {left, top, right: left + (viewport?.width || innerWidth) - 16,
+            bottom: top + (viewport?.height || innerHeight) - 16};
+    }
+
+    const clamp = (value, min, max) => Math.max(min, Math.min(value, Math.max(min, max)));
 
     function position() {
         if (!state.host || !state.selection) return;
@@ -134,19 +153,132 @@
             }
         }
         const rect = state.selection.rect;
-        const viewport = window.visualViewport;
-        const leftEdge = viewport?.offsetLeft || 0, topEdge = viewport?.offsetTop || 0;
-        const rightEdge = leftEdge + (viewport?.width || innerWidth);
-        const bottomEdge = topEdge + (viewport?.height || innerHeight);
         const surface = state.shadow.querySelector(".surface");
+        if (!surface) return;
+        const bounds = viewportBounds();
         const isToolbar = surface.classList.contains("selection-toolbar");
+        if (!isToolbar) {
+            const maxWidth = Math.max(1, bounds.right - bounds.left), maxHeight = Math.max(1, bounds.bottom - bounds.top);
+            surface.style.maxWidth = `${maxWidth}px`;
+            surface.style.maxHeight = `${maxHeight}px`;
+            if (state.cardSize) {
+                surface.style.width = `${clamp(state.cardSize.width, Math.min(260, maxWidth), maxWidth)}px`;
+                surface.style.height = `${clamp(state.cardSize.height, Math.min(180, maxHeight), maxHeight)}px`;
+            }
+        }
         const width = surface.offsetWidth || (isToolbar ? 28 : 360), height = surface.offsetHeight || (isToolbar ? 28 : 44);
-        state.host.style.setProperty("left", `${Math.max(leftEdge + 8, Math.min(rect.right, rightEdge - width - 8))}px`, "important");
         const below = rect.bottom + 6, above = rect.top - height - 6;
         const preferAbove = isToolbar && state.toolbar.position === "above";
-        const top = preferAbove ? (above >= topEdge + 8 ? above : below) :
-            (below + height <= bottomEdge - 8 ? below : above);
-        state.host.style.setProperty("top", `${Math.max(topEdge + 8, Math.min(top, bottomEdge - height - 8))}px`, "important");
+        const top = preferAbove ? (above >= bounds.top ? above : below) :
+            (below + height <= bounds.bottom ? below : above);
+        const left = clamp(!isToolbar && state.cardPosition ? state.cardPosition.left : rect.right, bounds.left, bounds.right - width);
+        const placedTop = clamp(!isToolbar && state.cardPosition ? state.cardPosition.top : top, bounds.top, bounds.bottom - height);
+        if (!isToolbar && state.cardPosition) state.cardPosition = {left, top: placedTop};
+        state.host.style.setProperty("left", `${left}px`, "important");
+        state.host.style.setProperty("top", `${placedTop}px`, "important");
+    }
+
+    function cardGeometry() {
+        const surface = state.shadow?.querySelector(".selection-card");
+        if (!surface) return null;
+        return {left: parseFloat(state.host.style.left), top: parseFloat(state.host.style.top),
+            width: surface.offsetWidth || 360, height: surface.offsetHeight || 180};
+    }
+
+    function startGeometry(kind, event) {
+        if (event.button !== 0 || event.isPrimary === false || state.gesture ||
+            (kind === "move" && event.target.closest("button"))) return;
+        const geometry = cardGeometry();
+        if (!geometry) return;
+        event.preventDefault();
+        clearTimeout(timer);
+        state.cardPosition = {left: geometry.left, top: geometry.top};
+        state.gesture = {kind, ...geometry, x: event.clientX, y: event.clientY,
+            pointerId: event.pointerId, target: event.currentTarget};
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+    }
+
+    function changeGeometry(kind, geometry, dx, dy) {
+        const bounds = viewportBounds();
+        if (kind === "move") state.cardPosition = {left: geometry.left + dx, top: geometry.top + dy};
+        else {
+            state.cardPosition = {left: geometry.left, top: geometry.top};
+            const availableWidth = Math.max(1, bounds.right - geometry.left), availableHeight = Math.max(1, bounds.bottom - geometry.top);
+            state.cardSize = {width: clamp(geometry.width + dx, Math.min(260, availableWidth), availableWidth),
+                height: clamp(geometry.height + dy, Math.min(180, availableHeight), availableHeight)};
+        }
+        position();
+    }
+
+    function moveGeometry(event) {
+        const gesture = state.gesture;
+        if (!gesture || event.pointerId !== gesture.pointerId) return;
+        event.preventDefault();
+        changeGeometry(gesture.kind, gesture, event.clientX - gesture.x, event.clientY - gesture.y);
+    }
+
+    function endGeometry(event) {
+        const gesture = state.gesture;
+        if (!gesture || event && event.pointerId !== gesture.pointerId) return;
+        state.gesture = null;
+        if (gesture.target.hasPointerCapture?.(gesture.pointerId)) gesture.target.releasePointerCapture(gesture.pointerId);
+    }
+
+    function geometryKey(kind, event) {
+        if (!event.key.startsWith("Arrow") || event.target !== event.currentTarget) return;
+        const geometry = cardGeometry();
+        if (!geometry) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const step = event.shiftKey ? 40 : 10;
+        changeGeometry(kind, geometry, event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0,
+            event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0);
+    }
+
+    function stopSpeech() {
+        if (!state.speech) return;
+        clearTimeout(state.speech.timer);
+        state.speech = null;
+        state.speaking = false;
+        window.speechSynthesis?.cancel();
+    }
+
+    function pronounce() {
+        if (!state.result || !Core.isSingleWord(state.selection?.sourceText)) return;
+        if (state.speaking) {stopSpeech(); render(); return;}
+        state.speechError = "";
+        if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+            state.speechError = "当前浏览器不支持发音，请使用支持语音的浏览器。";
+            render();
+            return;
+        }
+        const utterance = new SpeechSynthesisUtterance(state.selection.sourceText);
+        const language = state.result.wordDetails?.language || state.result.sourceLanguage;
+        if (language && language !== "auto") utterance.lang = language;
+        else if (/^[a-z'’-]+$/i.test(state.selection.sourceText)) utterance.lang = "en";
+        else if (/\p{Script=Han}/u.test(state.selection.sourceText)) utterance.lang = "zh-CN";
+        utterance.rate = 0.85;
+        const finish = (message = "") => {
+            if (state.speech !== utterance) return;
+            clearTimeout(utterance.timer);
+            state.speech = null;
+            state.speaking = false;
+            state.speechError = message;
+            render();
+        };
+        utterance.onend = () => finish();
+        utterance.onerror = () => finish("发音失败，请检查设备语音设置后重试。");
+        state.speech = utterance;
+        state.speaking = true;
+        utterance.timer = setTimeout(() => {
+            if (state.speech !== utterance) return;
+            stopSpeech();
+            state.speechError = "发音未能完成，请检查设备是否已安装对应语言的语音。";
+            render();
+        }, 12000);
+        render();
+        try { window.speechSynthesis.speak(utterance); }
+        catch (_) { finish("发音失败，请检查设备语音设置后重试。"); }
     }
 
     async function copySelection() {
@@ -228,9 +360,13 @@
 
     document.addEventListener("selectionchange", schedule);
     document.addEventListener("pointerup", schedule);
+    document.addEventListener("pointermove", moveGeometry, true);
+    document.addEventListener("pointerup", endGeometry, true);
+    document.addEventListener("pointercancel", endGeometry, true);
+    document.addEventListener("lostpointercapture", endGeometry, true);
     document.addEventListener("keyup", (event) => {
         if (event.key === "Escape") dismiss();
-        else if (event.key.startsWith("Arrow") || event.key === "Shift") schedule();
+        else if (event.key.startsWith("Arrow") || event.key === "Shift") schedule(event);
     });
     document.addEventListener("pointerdown", (event) => {
         if (state.host && !event.composedPath().includes(state.host)) dismiss();
@@ -240,6 +376,7 @@
     }, true);
     window.addEventListener("resize", position);
     window.addEventListener("blur", () => {
+        endGeometry();
         if (document.activeElement?.tagName === "IFRAME") dismiss();
     });
     window.visualViewport?.addEventListener("resize", position);

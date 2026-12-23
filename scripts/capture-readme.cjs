@@ -165,7 +165,7 @@ async function captureSubtitles(browser) {
 }
 
 async function captureUi(browser, base) {
-    const page = await newPage(browser, {width: 1180, height: 900});
+    const page = await newPage(browser, {width: 1180, height: 730});
     await page.goto(`${base}/options/options.html`);
     await page.locator("#detail-name").filter({hasText: "演示供应方"}).waitFor();
     assert.equal(await page.locator("#detail-api-key").inputValue(), "");
@@ -173,6 +173,18 @@ async function captureUi(browser, base) {
     await page.goto(`${base}/popup/popup.html`);
     await page.locator("#translate-page:enabled").waitFor();
     await page.locator("main").screenshot({path: path.join(assets, "popup.png"), animations: "disabled"});
+    await page.locator("#quick-tab").click();
+    await page.locator("#quick-input").fill("serendipity");
+    await page.locator("#quick-translate").click();
+    await page.locator(".quick-output").waitFor();
+    await page.locator("main").screenshot({path: path.join(assets, "quick-translate.png"), animations: "disabled"});
+    await page.locator("#quick-save").click();
+    await page.locator("#quick-save").filter({hasText: "已收藏"}).waitFor();
+    await page.goto(`${base}/options/options.html#vocabulary`);
+    await page.locator("#start-review").click();
+    await page.locator("#review-reveal").click();
+    await page.locator(".review-answer").waitFor();
+    await page.locator("#review-dialog .modal-panel").screenshot({path: path.join(assets, "review.png"), animations: "disabled"});
     await page.close();
     console.log("Captured production settings and popup with mock provider configuration.");
 }
@@ -209,12 +221,16 @@ async function captureAurora(browser) {
     try {
         browser = await chromium.launch({channel: process.env.UI_BROWSER || "chrome", headless: true});
         const base = `http://127.0.0.1:${server.address().port}`;
-        await captureReading(browser, base);
-        await captureSubtitles(browser);
+        const uiOnly = process.argv.includes("--ui-only");
+        if (!uiOnly) {
+            await captureReading(browser, base);
+            await captureSubtitles(browser);
+        }
         await captureUi(browser, base);
-        await captureAurora(browser);
+        if (!uiOnly) await captureAurora(browser);
         assert.deepEqual(errors, [], "documentation captures must not contain page errors");
-        console.log(`PNG captures: ${assets}\nGIF frames: ${frames}\nNext: python scripts/encode-readme-gifs.py`);
+        console.log(`PNG captures: ${assets}`);
+        if (!uiOnly) console.log(`GIF frames: ${frames}\nNext: python scripts/encode-readme-gifs.py`);
     } finally {
         await browser?.close();
         await new Promise(resolve => server.close(resolve));

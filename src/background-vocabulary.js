@@ -42,7 +42,13 @@ async function handleVocabulary(message) {
         return mutateVocabulary((book) => {
             const identity = Core.vocabularyIdentity(entry);
             const existing = book.entries.find((item) => Core.vocabularyIdentity(item) === identity);
-            if (existing) return {entry: existing, duplicate: true};
+            if (existing) {
+                if (!existing.wordDetails && entry.wordDetails) {
+                    existing.wordDetails = entry.wordDetails;
+                    existing.updatedAt = Date.now();
+                }
+                return {entry: existing, duplicate: true};
+            }
             entry.id = newVocabularyId();
             entry.createdAt = entry.updatedAt = Date.now();
             book.entries.push(entry);
@@ -90,7 +96,34 @@ async function handleVocabulary(message) {
     throw new Error("不支持的生词本操作。");
 }
 
-async function handleSelectionTranslate(message, sender) {
+// A popup request owns its language pair and provider for this call only.
+// Resolve IDs against local storage. Never accept a URL, key or page context.
+async function handleQuickTranslate({sourceText, sourceLanguage, targetLanguage, service, serviceId, modelId}) {
+    const languages = Core.TRANSLATION_LANGUAGES;
+    if (typeof sourceLanguage !== "string" || typeof targetLanguage !== "string" ||
+        !(sourceLanguage === "auto" || Object.hasOwn(languages, sourceLanguage)) ||
+        !Object.hasOwn(languages, targetLanguage) || sourceLanguage === targetLanguage)
+        throw new Error("请选择不同的原文和译文语言。");
+    const settings = {...await storageGet(Core.DEFAULT_SETTINGS)};
+    if (service === "ai") {
+        const {services} = Core.planTranslationServices(settings);
+        const provider = Core.findTranslationService(services, serviceId);
+        if (!provider || !provider.models.some(item => item.id === modelId))
+            throw new Error("翻译服务或模型已变更，请重新打开弹窗。");
+        if (!provider.apiKey || !provider.baseUrl)
+            throw new Error("请在设置中补全 API 地址和密钥，或选择 Google 翻译。");
+        settings.immersiveTranslationJsonResponse = Core.resolveTranslationConfig(settings, "immersive").useJsonResponseFormat;
+        settings.translationServices = services;
+        settings.immersiveTranslationServiceId = provider.id;
+        settings.immersiveTranslationModelId = modelId;
+    } else if (service !== "google-free") throw new Error("请选择可用的翻译服务。");
+    settings.immersiveTranslationService = service;
+    settings.immersiveSourceLanguage = sourceLanguage;
+    settings.immersiveTargetLanguage = targetLanguage;
+    return handleSelectionTranslate({sourceText}, {}, settings);
+}
+
+async function handleSelectionTranslate(message, sender, settingsSnapshot) {
     const sourceText = typeof message.sourceText === "string" ? message.sourceText.replace(/\s+/g, " ").trim() : "";
     if (!sourceText || sourceText.length > Core.SELECTION_MAX_CHARS)
         throw new Error(`请选择 1–${Core.SELECTION_MAX_CHARS} 个字符进行翻译。`);
@@ -100,10 +133,40 @@ async function handleSelectionTranslate(message, sender) {
     const result = await handleImmersiveTranslate({
         type: "SELECTION_TRANSLATE", pageUrl: sourceUrl,
         items: [{id: "selection", sourceText, contextText: `${sourceTitle}\n${contextText}`.slice(0, 1800)}],
-    });
+    }, settingsSnapshot);
     const item = result.items[0];
     if (!item?.translatedText) throw new Error("翻译服务未返回译文，请重试。");
     return {type: "SELECTION_TRANSLATE_RESULT", ok: true, sourceText, translatedText: item.translatedText,
+        ...(Core.isSingleWord(sourceText) ? {isWord: true, wordDetails: Core.normalizeWordDetails(item.wordDetails)} : {}),
         sourceLanguage: result.sourceLanguage, targetLanguage: result.targetLanguage,
         contextText, sourceTitle, sourceUrl, cached: item.cached === true};
+}
+
+async function lookupSelectionDictionary(word, sourceLanguage) {
+    // This dictionary supports English. Do not query it for an explicitly
+    // selected non-English source language or non-Latin text.
+    if ((sourceLanguage !== "auto" && !/^en(?:-|$)/i.test(sourceLanguage)) || !/^[a-z]+(?:['’-][a-z]+)*$/i.test(word)) return null;
+    try {
+        const {response, bodyText} = await fetchWithTimeout(
+            `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`,
+            {method: "GET", credentials: "omit"}, 5000, false);
+        if (!response.ok) return null;
+        const entries = JSON.parse(bodyText);
+        if (!Array.isArray(entries)) return null;
+        const meanings = [], examples = [];
+        let phonetic = "";
+        for (const entry of entries.slice(0, 4)) {
+            phonetic ||= entry?.phonetic || (Array.isArray(entry?.phonetics) ? entry.phonetics.find(item => item?.text)?.text : "") || "";
+            for (const meaning of (Array.isArray(entry?.meanings) ? entry.meanings : []).slice(0, 6)) {
+                const definitions = (Array.isArray(meaning?.definitions) ? meaning.definitions : []).slice(0, 6);
+                meanings.push({partOfSpeech: meaning?.partOfSpeech, meaning: definitions[0]?.definition});
+                for (const definition of definitions) {
+                    if (definition?.example) examples.push({text: definition.example});
+                }
+            }
+        }
+        return Core.normalizeWordDetails({phonetic, language: "en", meanings, examples, source: "dictionary"});
+    } catch (_) {
+        return null;
+    }
 }

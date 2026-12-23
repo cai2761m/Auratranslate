@@ -1,20 +1,33 @@
 import {Core, THEME_LABELS, applyTheme} from "../shared/settings";
 import {Icon} from "../shared/Icon";
 
-export function GeneralSettings({settings, update, clearCache, hidden}) {
+export function GeneralSettings({settings, update, clearCache, hidden, updates}) {
     return (
         <section
             id="general-settings"
             className="settings-section"
             role="tabpanel"
             aria-labelledby="tab-general-settings"
-            tabIndex="0"
             hidden={hidden}
         >
             <div className="section-heading">
-                <p className="section-kicker">General</p>
                 <h2>通用设置</h2>
-                <p>调整扩展外观与翻译缓存。</p>
+                <p>外观、翻译缓存与版本更新。</p>
+            </div>
+            <div className="cache-settings">
+                <div>
+                    <h3>版本更新 · v{updates.status?.currentVersion || chrome.runtime.getManifest?.().version || "—"}</h3>
+                    <p>每天自动检查 GitHub 正式版本，发现新版时提示。</p>
+                    <p id="update-status" role="status" className={updates.error ? "update-error" : ""}>
+                        {updates.checking ? "正在检查更新…" : updates.error || (updates.status?.available
+                            ? `发现新版本 v${updates.status.release.version}`
+                            : updates.status?.checkedAt && !updates.status.error ? "当前已是最新版本。" : "")}
+                    </p>
+                </div>
+                <button id="check-updates" type="button" className="secondary"
+                        disabled={updates.checking} onClick={updates.check}>
+                    {updates.checking ? "检查中…" : "检查更新"}
+                </button>
             </div>
             <fieldset className="theme-choice" id="ui-theme">
                 <legend className="preference-heading">外观</legend>

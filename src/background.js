@@ -12,7 +12,9 @@ if (typeof importScripts === "function") {
         "shared-vocabulary.js",
         "shared.js",
         "background-core.js",
+        "background-updates.js",
         "background-subtitles.js",
+        "background-asr.js",
         "background-immersive.js",
         "background-google.js",
         "background-requests.js",
@@ -26,6 +28,29 @@ if (typeof importScripts === "function") {
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message) {
         return false;
+    }
+
+    if (["UPDATE_CHECK", "UPDATE_STATUS", "UPDATE_DISMISS"].includes(message.type)) {
+        if (!sender?.url?.startsWith(chrome.runtime.getURL(""))) return false;
+        handleUpdateMessage(message)
+            .then(sendResponse)
+            .catch((error) => sendResponse({ok: false, error: error.message || String(error)}));
+        return true;
+    }
+
+    if (message.type === "LOCAL_ASR") {
+        handleLocalAsr(message, sender)
+            .then(sendResponse)
+            .catch((error) => sendResponse({ok: false, error: error.message || String(error)}));
+        return true;
+    }
+
+    if (message.type === "QUICK_TRANSLATE") {
+        if (sender?.url !== chrome.runtime.getURL("popup/popup.html")) return false;
+        handleQuickTranslate(message)
+            .then(sendResponse)
+            .catch((error) => sendResponse({ok: false, error: error.message || String(error)}));
+        return true;
     }
 
     if (message.type === "VOCABULARY" || message.type === "SELECTION_TRANSLATE") {

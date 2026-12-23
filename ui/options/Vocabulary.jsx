@@ -1,10 +1,10 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {Core} from "../shared/settings";
 import {Icon} from "../shared/Icon";
+import {drawCards, ReviewCards, ROUND_SIZE} from "./ReviewCards";
 
 const PAGE_SIZE = 30;
-const LANGUAGES = {auto: "自动检测", "zh-CN": "简体中文", "zh-TW": "繁体中文", zh: "中文", en: "英语",
-    ja: "日语", ko: "韩语", fr: "法语", de: "德语", es: "西班牙语", pt: "葡萄牙语", ru: "俄语", it: "意大利语"};
+const LANGUAGES = {auto: "自动检测", zh: "中文", ...Core.TRANSLATION_LANGUAGES};
 const languageLabel = code => LANGUAGES[code] || LANGUAGES[code.split("-")[0]] || code;
 const request = async (message) => {
     const result = await Core.sendRuntimeMessage(chrome.runtime, {type: "VOCABULARY", ...message}, 30000);
@@ -29,10 +29,11 @@ function csvCell(value) {
     return `"${text.replace(/"/g, '""')}"`;
 }
 
-export function Vocabulary({hidden, navigate}) {
+export function Vocabulary({hidden, navigate, review, setReview}) {
     const [entries, setEntries] = useState(null);
     const [query, setQuery] = useState("");
     const [filter, setFilter] = useState("all");
+    const [order, setOrder] = useState("recent");
     const [page, setPage] = useState(0);
     const [notice, setNotice] = useState(null);
     const [busy, setBusy] = useState(false);
@@ -83,20 +84,33 @@ export function Vocabulary({hidden, navigate}) {
             (filter === "all" || (filter === "learned" ? entry.learned : !entry.learned)) &&
             (!text || [entry.sourceText, entry.translatedText, entry.contextText, entry.sourceTitle, entry.notes]
                 .some((value) => value.toLocaleLowerCase().includes(text))))
-            .sort((a, b) => b.createdAt - a.createdAt || b.id.localeCompare(a.id));
-    }, [entries, query, filter]);
+            .sort((a, b) => {
+                if (order === "alphabetical") return a.sourceText.localeCompare(b.sourceText, "zh-CN");
+                const recent = b.createdAt - a.createdAt || b.id.localeCompare(a.id);
+                return order === "oldest" ? -recent : recent;
+            });
+    }, [entries, query, filter, order]);
     const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     const currentPage = Math.min(page, pageCount - 1);
     const shown = filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
     const learned = entries?.filter((entry) => entry.learned).length || 0;
+    const percent = entries?.length ? Math.floor(learned * 100 / entries.length) : 0;
+    const pending = filtered.filter(entry => !entry.learned);
+    const pool = pending.length ? pending : filtered;
     const unavailable = busy || !entries;
+
+    async function grade(id, learned) {
+        await request({action: "update", id, patch: {learned}});
+        await load();
+    }
 
     function updateEntry(entry, patch) {
         operate(async () => {
             await request({action: "update", id: entry.id, patch});
             await load();
             if (active.current) {
-                setDrafts((old) => { const next = {...old}; delete next[entry.id]; return next; });
+                if (patch.notes !== undefined)
+                    setDrafts((old) => { const next = {...old}; delete next[entry.id]; return next; });
                 setNotice({text: patch.notes !== undefined ? "笔记已保存。" : patch.learned ? "已标记为掌握。" : "已移回待学习。"});
             }
         });
@@ -130,14 +144,30 @@ export function Vocabulary({hidden, navigate}) {
     }
 
     return (
-        <section id="vocabulary" className="settings-section" role="tabpanel" aria-labelledby="tab-vocabulary" tabIndex={0} hidden={hidden}>
+        <section id="vocabulary" className="settings-section" role="tabpanel" aria-labelledby="tab-vocabulary" hidden={hidden}>
             <div className="section-heading">
-                <p className="section-kicker">Vocabulary</p>
                 <h2>生词本</h2>
-                <p>收藏阅读中遇到的词句，让上下文帮助记忆。词条保存在本机，清空翻译缓存会保留生词本。</p>
+                <p>词条和笔记保存在本机，清空翻译缓存不会删除。</p>
             </div>
+            {!!entries?.length && <div className="study-summary">
+                <div className="study-gauge" style={{"--learned": `${percent}%`}} aria-label={`掌握率 ${percent}%`} role="img">
+                    <strong>{percent}%</strong>
+                </div>
+                <div className="study-copy">
+                    <h3>学习进度</h3>
+                    <span className="vocabulary-count">共 {entries.length} 条 · 待学习 {entries.length - learned} · 已掌握 {learned}</span>
+                </div>
+                <div className="study-start">
+                    <button type="button" id="start-review" disabled={unavailable || !pool.length}
+                            onClick={() => setReview(drawCards(pool))}>
+                        <Icon name="cards"/>卡片复习
+                    </button>
+                    <small>{pool.length ? `本轮${pending.length ? "待学习" : "已掌握"} ${Math.min(ROUND_SIZE, pool.length)} 条` : "没有匹配的词条"}</small>
+                </div>
+            </div>}
             <div className="vocabulary-toolbar">
                 <label className="vocabulary-search"><span className="sr-only">搜索生词本</span>
+                    <Icon name="search"/>
                     <input id="vocabulary-search" type="search" placeholder="搜索原文、译文、上下文或笔记" value={query}
                            onChange={(event) => {setQuery(event.target.value); setPage(0);}}/>
                 </label>
@@ -145,9 +175,15 @@ export function Vocabulary({hidden, navigate}) {
                         onChange={(event) => {setFilter(event.target.value); setPage(0);}}>
                     <option value="all">全部</option><option value="learning">待学习</option><option value="learned">已掌握</option>
                 </select>
+                <select id="vocabulary-order" aria-label="词条排序" value={order}
+                        onChange={event => {setOrder(event.target.value); setPage(0);}}>
+                    <option value="recent">最近收藏</option>
+                    <option value="oldest">最早收藏</option>
+                    <option value="alphabetical">按原文排序</option>
+                </select>
             </div>
             <div className="vocabulary-tools">
-                <span className="vocabulary-count">共 {entries?.length || 0} 条 · 待学习 {(entries?.length || 0) - learned} · 已掌握 {learned}</span>
+                <span className="vocabulary-count">{query || filter !== "all" ? "匹配" : "全部词条"} {filtered.length}</span>
                 <div className="vocabulary-exports">
                     <button type="button" id="vocabulary-export-json" className="secondary" disabled={unavailable} onClick={() => operate(() => exportBook())}>导出 JSON</button>
                     <button type="button" id="vocabulary-export-csv" className="secondary" disabled={unavailable} onClick={() => operate(() => exportBook(true))}>导出 CSV</button>
@@ -156,7 +192,7 @@ export function Vocabulary({hidden, navigate}) {
                 </div>
             </div>
             <p className="vocabulary-status" role="status" data-error={notice?.error === true}>
-                {notice?.text || (!entries ? "正在读取生词本…" : "JSON 可用于备份和合并导入；CSV 可在表格软件中查看。")}
+                {notice?.text || (!entries ? "正在读取生词本…" : "")}
                 {deleted && <button type="button" className="link-button" disabled={busy} onClick={() => operate(async () => {
                     await request({action: "import", book: {version: 1, entries: [deleted]}});
                     await load();
@@ -186,6 +222,13 @@ export function Vocabulary({hidden, navigate}) {
                     </div>
                     <details className="vocabulary-context">
                         <summary>上下文与笔记</summary>
+                        {entry.wordDetails && <div className="vocabulary-word-details" aria-label="单词详情">
+                            {entry.wordDetails.phonetic && <p>{entry.wordDetails.phonetic}</p>}
+                            {entry.wordDetails.meanings.map((item, index) => <p key={index}><strong>{item.partOfSpeech}</strong> {item.meaning}</p>)}
+                            {entry.wordDetails.examples.map((item, index) => <blockquote key={index}>
+                                <p>{item.text}</p>{item.translation && <p>{item.translation}</p>}
+                            </blockquote>)}
+                        </div>}
                         <p>{entry.contextText || "没有保存上下文。"}</p>
                         <label className="field"><span>笔记</span>
                             <textarea aria-label={`${entry.sourceText} 的笔记`} value={drafts[entry.id] ?? entry.notes} maxLength={2000} rows={3}
@@ -210,6 +253,7 @@ export function Vocabulary({hidden, navigate}) {
                 <span>第 {currentPage + 1} / {pageCount} 页 · {filtered.length} 条</span>
                 <button type="button" className="secondary" disabled={currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>下一页</button>
             </div>}
+            {!hidden && review && <ReviewCards ids={review} entries={entries} onGrade={grade} onClose={() => setReview(null)}/>}
         </section>
     );
 }

@@ -15,6 +15,7 @@
     }
     const api = {
         DEFAULT_SETTINGS: Shared.DEFAULT_SETTINGS,
+        TRANSLATION_LANGUAGES: Shared.TRANSLATION_LANGUAGES,
         SELECTION_TOOLBAR_ACTIONS: Shared.SELECTION_TOOLBAR_ACTIONS,
         normalizeSelectionToolbar: Shared.normalizeSelectionToolbar,
         VOCABULARY_STORAGE_KEY: Shared.VOCABULARY_STORAGE_KEY,
@@ -23,6 +24,8 @@
         vocabularySourceUrl: Shared.vocabularySourceUrl,
         normalizeVocabularyEntry: Shared.normalizeVocabularyEntry,
         vocabularyIdentity: Shared.vocabularyIdentity,
+        isSingleWord: Shared.isSingleWord,
+        normalizeWordDetails: Shared.normalizeWordDetails,
         FONT_SCALE_MIN: Shared.FONT_SCALE_MIN,
         FONT_SCALE_MAX: Shared.FONT_SCALE_MAX,
         FONT_SCALE_STEP: Shared.FONT_SCALE_STEP,

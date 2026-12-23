@@ -1,5 +1,7 @@
 import {useEffect, useRef, useState} from "react";
 import {Icon} from "../shared/Icon";
+import {useUpdates} from "../shared/useUpdates";
+import {UpdateNotice} from "../shared/UpdateNotice";
 import {
     api,
     Core,
@@ -13,24 +15,35 @@ import {
     nextTheme,
     applyTheme,
 } from "../shared/settings";
+import {LanguagePair} from "./LanguagePair";
+import {QuickTranslate} from "./QuickTranslate";
 
-const LANGUAGES = [
-    ["zh-CN", "简体中文"],
-    ["zh-TW", "繁体中文"],
-    ["en", "英语"],
-    ["ja", "日语"],
-    ["ko", "韩语"],
-    ["fr", "法语"],
-    ["de", "德语"],
-    ["es", "西班牙语"],
-];
+function pageStatus({settings, hostname, page, running, sameLanguage, notice}) {
+    if (notice?.error) return notice;
+    if (!settings) return {text: "正在读取设置…"};
+    if (sameLanguage && !running) return {text: "请选择不同的原文和译文语言。", error: true};
+    if (notice) return notice;
+    if (!hostname) return {text: "请在普通网页中使用网页翻译，或切换到文本翻译。"};
+    if (!page?.ok) return {text: "请刷新当前网页，让扩展连接后再翻译。"};
+    if (running) {
+        const progress = page.progress;
+        return {text: progress ? `已翻译 ${progress.completed} / ${progress.total} 段` : "正在准备网页翻译…"};
+    }
+    if (page.translated) {
+        return {text: page.visible === false ? "译文已隐藏，恢复显示无需重新翻译。" : "网页翻译已完成"};
+    }
+    return {text: page.status || "", error: page.mode === "error"};
+}
 
 export function PopupApp() {
+    const updates = useUpdates();
     const [settings, setSettings] = useState(null);
     const [page, setPage] = useState(null);
     const [hostname, setHostname] = useState("");
     const [saving, setSaving] = useState(false);
     const [starting, setStarting] = useState(false);
+    const [quick, setQuick] = useState(false);
+    const [visitedQuick, setVisitedQuick] = useState(false);
     const [more, setMore] = useState(false);
     const [notice, setNotice] = useState(null);
     const busy = useRef(false);
@@ -109,6 +122,12 @@ export function PopupApp() {
         };
     }, []);
 
+    useEffect(() => {
+        if (!notice || notice.error) return;
+        const timeout = setTimeout(() => setNotice(null), 2200);
+        return () => clearTimeout(timeout);
+    }, [notice]);
+
     async function save(values) {
         if (busy.current || !values) return false;
         busy.current = true;
@@ -130,7 +149,7 @@ export function PopupApp() {
         }
     }
 
-    async function translate() {
+    async function translate(toggle = false) {
         if (
             startBusy.current ||
             busy.current ||
@@ -141,7 +160,7 @@ export function PopupApp() {
         startBusy.current = true;
         setStarting(true);
         try {
-            const response = await message("IMMERSIVE_POPUP_TRANSLATE");
+            const response = await message(toggle ? "IMMERSIVE_POPUP_TOGGLE" : "IMMERSIVE_POPUP_TRANSLATE");
             if (!response?.ok) throw new Error(response?.error || "网页未响应");
             if (alive.current) {
                 setPage(response);
@@ -190,6 +209,8 @@ export function PopupApp() {
     const theme = Core.normalizeUiTheme(s.uiTheme);
     const {plan, service, model} = popupSelection(s);
     const translation = s.immersiveDisplayMode === "translation";
+    const sameLanguage = s.immersiveSourceLanguage === (s.immersiveTargetLanguage || s.targetLanguage);
+    const progress = page?.progress;
     const running = page?.mode === "translating" || starting;
     const disabled = !settings || saving;
     const ai = s.immersiveTranslationService !== "google-free";
@@ -199,28 +220,30 @@ export function PopupApp() {
             ? "请在设置 → 翻译服务中为此供应商添加模型。"
             : "";
     const rule = s.immersiveSiteRules?.[hostname] || "inherit";
-    let status = notice || {
-        text: !settings
-            ? "正在读取设置…"
-            : !hostname
-                ? "请在普通网页中使用翻译，设置仍可修改。"
-                : !page?.ok
-                    ? "请刷新当前网页，让扩展连接后再翻译。"
-                    : running
-                        ? "正在翻译，完成后会直接显示在网页中。"
-                        : page.translated
-                            ? "网页翻译已完成，可随时切换双语或仅译文。"
-                            : page.status || "",
-        error: page?.mode === "error",
-    };
+    const status = more || quick ? notice : pageStatus({settings, hostname, page, running, sameLanguage, notice});
+    const canStart = !sameLanguage && !(ai && hint);
+    const saveLanguages = (source, target) => save({
+        ...(source !== s.immersiveSourceLanguage && {immersiveSourceLanguage: source}),
+        ...(target !== (s.immersiveTargetLanguage || s.targetLanguage) && {immersiveTargetLanguage: target}),
+    });
     const saveService = (id, requested) =>
         save(popupServicePatch(s, id, requested));
     return (
-        <main className={`popup${more ? " more-open" : ""}`}>
+        <>
+        <main className="popup" inert={!!updates.prompt}>
             <h1 className="sr-only">AuraTranslate</h1>
-            <div className="popup-glow" aria-hidden="true"/>
             <header className="popup-header">
+                <div className="brand-lockup" aria-hidden="true">
+                    <span className="brand-mark">
+                        <img src="../icons/icon.svg" alt="" width="34" height="34"/>
+                    </span>
+                    <strong>AuraTranslate</strong>
+                </div>
                 <div className="header-actions">
+                    {updates.status?.available && (
+                        <button type="button" className="update-chip" onClick={updates.show}
+                                aria-label={`发现新版本 v${updates.status.release.version}`}>新版本</button>
+                    )}
                     <button
                         id="theme-toggle"
                         className="icon-button"
@@ -245,56 +268,24 @@ export function PopupApp() {
                     </button>
                 </div>
             </header>
-            <section className="translation-controls" aria-label="网页翻译">
-                {/* One card for every input the translation needs. The language pair
-            and the provider used to be two nested cards with two shadows,
-            which boxed four fields into three layers. */}
+            <div className="popup-tabs" role="group" aria-label="翻译方式" hidden={more}>
+                <button type="button" id="page-tab" aria-pressed={!quick} aria-controls="page-panel"
+                        onClick={() => setQuick(false)}>
+                    <Icon name="webpage"/>网页翻译
+                </button>
+                <button type="button" id="quick-tab" aria-pressed={quick} aria-controls={visitedQuick ? "quick-panel" : undefined}
+                        disabled={!settings} onClick={() => {setNotice(null); setQuick(true); setVisitedQuick(true);}}>
+                    <Icon name="text"/>文本翻译
+                </button>
+            </div>
+            <section id="page-panel" className="translation-controls" aria-label="网页翻译" hidden={quick || more}>
                 <div className="control-card">
-                    <div className="language-pair">
-                        <label className="select-field">
-                            <span>原文语言</span>
-                            <select
-                                id="source-language"
-                                aria-label="原文语言"
-                                disabled={disabled || running}
-                                value={s.immersiveSourceLanguage}
-                                onChange={(event) =>
-                                    save({immersiveSourceLanguage: event.target.value})
-                                }
-                            >
-                                <option value="auto">自动检测</option>
-                                {LANGUAGES.map(([id, label]) => (
-                                    <option key={id} value={id}>
-                                        {label}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                        <span className="direction" aria-hidden="true">
-            <Icon name="arrow"/>
-          </span>
-                        <label className="select-field">
-                            <span>译文语言</span>
-                            <select
-                                id="target-language"
-                                aria-label="译文语言"
-                                disabled={disabled || running}
-                                value={s.immersiveTargetLanguage || s.targetLanguage}
-                                onChange={(event) =>
-                                    save({immersiveTargetLanguage: event.target.value})
-                                }
-                            >
-                                {LANGUAGES.map(([id, label]) => (
-                                    <option key={id} value={id}>
-                                        {label}
-                                    </option>
-                                ))}
-                            </select>
-                        </label>
-                    </div>
+                    <LanguagePair source={s.immersiveSourceLanguage} target={s.immersiveTargetLanguage || s.targetLanguage}
+                                  disabled={disabled || running}
+                                  onChange={saveLanguages}/>
                     <div className="service-card">
                         <label className="select-field service-field">
-                            <span>翻译服务</span>
+                            <span><Icon name="services"/>翻译服务</span>
                             <select
                                 id="translation-service"
                                 aria-label="翻译服务"
@@ -327,7 +318,7 @@ export function PopupApp() {
                             className="select-field service-field"
                             hidden={!ai}
                         >
-                            <span>模型</span>
+                            <span><Icon name="model"/>模型</span>
                             <select
                                 id="translation-model"
                                 aria-label="模型"
@@ -345,11 +336,16 @@ export function PopupApp() {
                                     <option value="">尚未添加模型</option>
                                 )}
                             </select>
-                            <small id="model-hint" className="model-hint" hidden={!hint}>
-                                {hint}
-                            </small>
                         </label>
                     </div>
+                    {ai && !!hint && <div className="model-hint">
+                        <small id="model-hint">{hint}</small>
+                        <div>
+                            <button className="text-button" type="button" onClick={openSettings}>配置服务</button>
+                            <button className="text-button" type="button" disabled={disabled || running}
+                                    onClick={() => save({immersiveTranslationService: "google-free"})}>使用 Google 翻译</button>
+                        </div>
+                    </div>}
                 </div>
                 <div className="translate-actions">
                     <button
@@ -369,62 +365,34 @@ export function PopupApp() {
                             })
                         }
                     >
-            <span id="mode-icon" aria-hidden="true">
-              {translation ? "A" : "文/A"}
-            </span>
+                        <span id="mode-icon" aria-hidden="true">{translation ? "A" : "文/A"}</span>
                         <span className="mode-label">{translation ? "仅译文" : "双语"}</span>
                     </button>
                     <button
                         id="translate-page"
                         className="primary"
                         type="button"
-                        disabled={disabled || running || !page?.ok}
-                        onClick={translate}
+                        disabled={disabled || running || !page?.ok || (!page.translated && !canStart)}
+                        onClick={() => translate(!!page.translated)}
                     >
-                        {running ? <span className="button-spinner" aria-hidden="true"/> : <Icon name="translate"/>}
+                        {running ? <span className="button-spinner" aria-hidden="true"/>
+                            : <Icon name={!page?.translated ? "translate" : page.visible === false ? "eye" : "hide"}/>}
                         <span id="translate-label">
-              {running ? "正在翻译…" : "翻译当前网页"}
-            </span>
+                            {running ? "正在翻译…" : !page?.translated ? "翻译当前网页"
+                                : page.visible === false ? "显示网页译文" : "隐藏网页译文"}
+                        </span>
                     </button>
+                    {page?.translated && !running && (
+                        <button id="retranslate-page" className="icon-button" type="button" title="按当前设置重新翻译"
+                                aria-label="按当前设置重新翻译" disabled={disabled || !canStart}
+                                onClick={() => translate()}><Icon name="retry"/></button>
+                    )}
                 </div>
-                <p
-                    id="status"
-                    className="status"
-                    role="status"
-                    aria-live="polite"
-                    data-error={!!status.error}
-                >
-                    {status.text}
-                </p>
+                {running && progress && <progress className="page-progress" aria-label="网页翻译进度"
+                                                  value={progress.completed} max={progress.total}/>}
             </section>
-            <footer className="popup-footer">
-                <button
-                    id="open-vocabulary"
-                    className="text-button"
-                    type="button"
-                    onClick={openVocabulary}
-                >
-                    <Icon name="book"/>
-                    生词本
-                </button>
-                <button
-                    id="more-toggle"
-                    className="text-button"
-                    type="button"
-                    aria-expanded={more}
-                    aria-controls="more-panel"
-                    onClick={() => setMore(!more)}
-                >
-                    {more ? "收起偏好" : "网站与偏好"}
-                    <Icon name="chevron" className="chevron"/>
-                </button>
-            </footer>
-            <section
-                id="more-panel"
-                className="more-panel"
-                hidden={!more}
-                aria-label="更多功能"
-            >
+            {visitedQuick && <QuickTranslate settings={settings} hidden={more || !quick}/>}
+            <section id="more-panel" className="more-panel" hidden={!more} aria-label="更多功能">
                 <fieldset id="site-controls" disabled={disabled || !hostname}>
                     <legend>当前网站翻译设置</legend>
                     <p id="site-name" className="site-name">
@@ -473,8 +441,6 @@ export function PopupApp() {
                         ))}
                     </div>
                 </fieldset>
-                {/* Same card as the translation screen, so switching screens does not
-            switch visual language. */}
                 <div className="control-card toggle-card">
                     <label className="popup-toggle">
                         <span>全局自动翻译</span>
@@ -504,6 +470,22 @@ export function PopupApp() {
                     </label>
                 </div>
             </section>
+            <p id="status" className="status" role="status" aria-live="polite"
+               data-error={!!status?.error}>
+                {status?.text}
+            </p>
+            <footer className="popup-footer">
+                <button id="open-vocabulary" className="text-button" type="button" onClick={openVocabulary}>
+                    <Icon name="book"/>生词本
+                </button>
+                <button id="more-toggle" className="text-button" type="button" aria-expanded={more}
+                        aria-controls="more-panel" onClick={() => {setNotice(null); setMore(!more);}}>
+                    {more ? "返回翻译" : "网站与偏好"}
+                    <Icon name="chevron" className="chevron"/>
+                </button>
+            </footer>
         </main>
+        <UpdateNotice updates={updates}/>
+        </>
     );
 }

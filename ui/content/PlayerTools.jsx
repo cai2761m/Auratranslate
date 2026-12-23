@@ -141,7 +141,7 @@ function SummaryView({summary, view, onAction}) {
 export function PlayerTools(props) {
     const {
         menuOpen, styleView, panelOpen, view, error, settings,
-        transcript, summary, onAction, onSetting, onSearch, onFollow, onSeek,
+        transcript, summary, localAsr, onAction, onSetting, onSearch, onFollow, onSeek,
     } = props;
     return (
         <>
@@ -156,6 +156,11 @@ export function PlayerTools(props) {
                         <span className="ytbt-switch" aria-hidden="true"/>
                     </label>
                     <MenuRow icon="settings" action="style" trailing="›" onAction={onAction}>字幕样式</MenuRow>
+                    {localAsr?.enabled && <>
+                        <MenuRow icon="subtitles" action={localAsr.running ? "cancel-local-asr" : "start-local-asr"}
+                                 onAction={onAction}>{localAsr.running ? "取消本地识别" : "生成本地字幕"}</MenuRow>
+                        <p className="ytbt-asr-status" role="status" hidden={!localAsr.status}>{localAsr.status}</p>
+                    </>}
                     <MenuRow icon="list" action="transcript" onAction={onAction}>悬浮字幕列表</MenuRow>
                     <MenuRow icon="summary" action="summary" onAction={onAction}>AI 总结</MenuRow>
                 </div>

@@ -6,9 +6,9 @@ const completedImmersiveContexts = new Map();
 const failedImmersiveContexts = new Map();
 const IMMERSIVE_CONTEXT_CACHE_ID = "__pageContext";
 
-async function handleImmersiveTranslate(message) {
+async function handleImmersiveTranslate(message, settingsSnapshot) {
     const selection = message.type === "SELECTION_TRANSLATE";
-    const settings = await storageGet(Core.DEFAULT_SETTINGS);
+    const settings = settingsSnapshot || await storageGet(Core.DEFAULT_SETTINGS);
     const preferences = selection ? settings : message.preferences || settings;
     const targetLanguage = preferences.immersiveTargetLanguage || settings.targetLanguage || Core.DEFAULT_SETTINGS.targetLanguage;
     const sourceLanguage = preferences.immersiveSourceLanguage || "auto";
@@ -59,7 +59,7 @@ async function handleImmersiveTranslate(message) {
     const cacheKey = `ytbt:${selection ? "selection" : "immersive"}:${await immersiveFingerprint(JSON.stringify([
         String(message.pageUrl || "").split("#")[0],
         translationConfig.provider, endpointUrl, translationConfig.model,
-        sourceLanguage, targetLanguage, settings.cacheVersion || "1", selection ? "selection-v1" : "immersive-v1",
+        sourceLanguage, targetLanguage, settings.cacheVersion || "1", selection ? "selection-v2-word-details" : "immersive-v1",
         ...(pageContext ? ["deep-context-v1", pageContext] : [])
     ]))}`;
     const identities = await Promise.all(cues.map(async (cue) => ({
@@ -80,12 +80,14 @@ async function handleImmersiveTranslate(message) {
             results.set(cue.id, {
                 translatedText: stored.translatedText,
                 translationProvider: stored.translationProvider,
+                ...(selection && stored.wordDetails ? {wordDetails: Core.normalizeWordDetails(stored.wordDetails)} : {}),
                 cached: true
             });
         } else if (!/\[\[YTBT_MATH_\d+\]\]/.test(cue.sourceText) && usableImmersiveCache(legacy, cue.plainText, cue.hasFormatting)) {
             results.set(cue.id, {
                 translatedText: legacy.translatedText,
                 translationProvider: legacy.translationProvider,
+                ...(selection && legacy.wordDetails ? {wordDetails: Core.normalizeWordDetails(legacy.wordDetails)} : {}),
                 cached: true
             });
         } else if (message.cacheOnly === true && completedCueTranslations.has(inFlightCueKey(cacheKey, cue.id, cue.sourceText))) {
@@ -127,6 +129,7 @@ async function handleImmersiveTranslate(message) {
                     if (cue && item.translatedText) {
                         newItems[cue.id] = {
                             sourceText: cue.sourceText, translatedText: item.translatedText,
+                            ...(selection && item.wordDetails ? {wordDetails: Core.normalizeWordDetails(item.wordDetails)} : {}),
                             translationProvider: item.translationProvider || translationConfig.provider,
                             googleTranslationVersion: item.googleTranslationVersion,
                             bingTranslationVersion: item.bingTranslationVersion
@@ -260,6 +263,11 @@ async function translateImmersiveBuiltIn(request, provider, retain) {
             id: cue.id, translatedText, translationProvider: provider,
             ...(bing ? {bingTranslationVersion: 1} : {googleTranslationVersion: 2})
         };
+        if (request.mode === "selection" && Core.isSingleWord(cue.sourceText)) {
+            // Keyless translation stays keyless; a missing dictionary entry must
+            // never discard a successful translation or silently invoke AI.
+            item.wordDetails = await lookupSelectionDictionary(cue.sourceText, request.sourceLanguage);
+        }
         await retain([item]);
         items.push(item);
     }

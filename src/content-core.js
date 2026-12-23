@@ -100,6 +100,7 @@ var state = {
     pendingPlayerResponse: null,
     captionLoadKey: "",
     captionLoadPromise: null,
+    localAsr: null,
     nativeCaptionWaiters: new Set(),
     pumping: false
 };

@@ -284,14 +284,19 @@
         }
 
         if (state.translated) {
-            state.visible = !state.visible;
-            document.documentElement.classList.toggle("ytbt-immersive-hidden", !state.visible);
-            showStatus(state.visible ? "Bilingual translations shown." : "Bilingual translations hidden.");
-            updateBallMode(state.visible ? "done" : "idle");
+            toggleTranslations();
             return;
         }
 
         await App.translateCurrentPage();
+    }
+
+    function toggleTranslations() {
+        if (!state.translated || state.mode === "translating") return;
+        state.visible = !state.visible;
+        document.documentElement.classList.toggle("ytbt-immersive-hidden", !state.visible);
+        showStatus(state.visible ? "Bilingual translations shown." : "Bilingual translations hidden.");
+        updateBallMode(state.visible ? "done" : "idle");
     }
 
     function handleBallPointerDown(event) {
@@ -532,6 +537,7 @@
         syncControlVisibility,
         isSiteDisabled,
         applyDisplayMode,
+        toggleTranslations,
         restoreOriginalNodes,
         updateBallMode,
         showStatus

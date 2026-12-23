@@ -93,7 +93,12 @@ for (const protocol of ["openai-compatible", "openai-responses", "anthropic", "g
     assert.equal(river.contextText, message.contextText);
     assert.equal(f.requests.length, 1);
     assert.equal(f.requests[0].input.items[0].context, `Rivers\n${message.contextText}`);
+    assert.equal(f.requests[0].input.items[0].includeWordDetails, true);
+    assert.equal(river.wordDetails.phonetic, "/bæŋk/");
+    assert.equal(river.wordDetails.meanings[0].meaning, "河流的岸边");
     assert.equal((await f.send(message)).cached, true);
+    f.restart();
+    assert.deepEqual(JSON.parse(JSON.stringify((await f.send(message)).wordDetails)), JSON.parse(JSON.stringify(river.wordDetails)));
     assert.equal(f.requests.length, 1);
     assert.equal((await f.send({...message, contextText: "The bank offers accounts."})).translatedText, "银行");
     assert.equal(f.requests.length, 2);
@@ -112,12 +117,76 @@ test("selection preserves literal code and never requests empty/oversized select
 
 test("Google selection works without AI credentials and reuses its own cached result", async () => {
     const f = vocabularyFixture({storage: {translationServices: [], immersiveTranslationService: "google-free"},
-        fetch: async () => ({ok: true, text: async () => JSON.stringify([[["银行", "bank"]]])})});
+        fetch: async url => ({ok: true, text: async () => JSON.stringify(String(url).includes("dictionaryapi.dev")
+            ? [{phonetics: [{text: "/bæŋk/"}], meanings: [{partOfSpeech: "noun", definitions: [{definition: "A financial institution.", example: "She works at a bank."}]}]}]
+            : [[["银行", "bank"]]])})});
     const message = {type: "SELECTION_TRANSLATE", sourceText: "bank", sourceUrl: "https://example.org/read"};
-    assert.equal((await f.send(message)).translatedText, "银行");
+    const result = await f.send(message);
+    assert.equal(result.translatedText, "银行");
+    assert.equal(result.wordDetails.phonetic, "/bæŋk/");
+    assert.equal(result.wordDetails.source, "dictionary");
+    assert.equal(result.wordDetails.examples[0].text, "She works at a bank.");
     assert.match(f.requests[0].url, /^https:\/\/translate.googleapis.com\//);
+    assert.match(f.requests[1].url, /^https:\/\/api.dictionaryapi.dev\/api\/v2\/entries\/en\/bank$/);
     assert.equal((await f.send(message)).cached, true);
-    assert.equal(f.requests.length, 1);
+    assert.equal(f.requests.length, 2);
+});
+
+test("dictionary outages preserve keyless translations; phrases and explicit other languages skip dictionary lookup", async () => {
+    const f = vocabularyFixture({storage: {translationServices: [], immersiveTranslationService: "google-free"},
+        fetch: async url => {
+            if (String(url).includes("dictionaryapi.dev")) throw new Error("offline");
+            return {ok: true, text: async () => JSON.stringify([[["译文", "source"]]])};
+        }});
+    const result = await f.send({type: "SELECTION_TRANSLATE", sourceText: "bank"});
+    assert.equal(result.ok, true);
+    assert.equal(result.wordDetails, null);
+    assert.equal(f.requests.length, 2);
+    const phrase = await f.send({type: "SELECTION_TRANSLATE", sourceText: "river bank"});
+    assert.equal(phrase.isWord, undefined);
+    assert.equal(f.requests.length, 3);
+    f.data.immersiveSourceLanguage = "fr";
+    assert.equal((await f.send({type: "SELECTION_TRANSLATE", sourceText: "bonjour"})).ok, true);
+    assert.equal(f.requests.length, 4);
+});
+
+test("word detection and detail normalization reject sentences and bound untrusted provider fields", () => {
+    for (const text of ["bank", "well-known", "don't", "café", "Straße", "学习"]) assert.equal(Core.isSingleWord(text), true, text);
+    for (const text of ["", "two words", "hello!", "123", "List<T>", "a".repeat(65)]) assert.equal(Core.isSingleWord(text), false, text);
+    assert.equal(Core.normalizeWordDetails({meanings: [null], examples: [null], phonetic: 42}), null);
+    const detail = Core.normalizeWordDetails({phonetic: "a".repeat(300), language: "<script>", meanings: Array(20).fill({partOfSpeech: "noun", meaning: "a".repeat(1000)}),
+        examples: [{text: "<img src=x>", translation: "文本"}], source: "unknown"});
+    assert.equal(detail.phonetic.length, 120);
+    assert.equal(detail.meanings.length, 6);
+    assert.equal(detail.meanings[0].meaning.length, 500);
+    assert.equal(detail.examples[0].text, "<img src=x>");
+    assert.equal(detail.language, "");
+    assert.equal(detail.source, "ai");
+});
+
+test("saved word details survive backup and restore while phrases ignore dictionary fields", async () => {
+    const f = vocabularyFixture();
+    const result = await f.send({type: "SELECTION_TRANSLATE", sourceText: "bank"});
+    const saved = await call(f, "add", {entry: result});
+    const backup = await call(f, "list");
+    await call(f, "remove", {id: saved.entry.id});
+    await call(f, "import", {book: JSON.parse(JSON.stringify(backup))});
+    assert.deepEqual(JSON.parse(JSON.stringify((await call(f, "list")).entries[0].wordDetails)), JSON.parse(JSON.stringify(result.wordDetails)));
+    assert.equal(Core.normalizeVocabularyEntry({...word("river bank"), wordDetails: result.wordDetails}).wordDetails, undefined);
+});
+
+test("saving an older word again fills missing details without overwriting notes or learning progress", async () => {
+    const f = vocabularyFixture();
+    const saved = (await call(f, "add", {entry: word()})).entry;
+    await call(f, "update", {id: saved.id, patch: {notes: "保留笔记", learned: true}});
+    const detail = {phonetic: "/bæŋk/", language: "en", meanings: [{partOfSpeech: "n.", meaning: "银行"}]};
+    const result = await call(f, "add", {entry: {...word(), wordDetails: detail}});
+    assert.equal(result.duplicate, true);
+    assert.equal(result.entry.wordDetails.phonetic, "/bæŋk/");
+    assert.equal(result.entry.notes, "保留笔记");
+    assert.equal(result.entry.learned, true);
+    assert.equal(result.entry.id, saved.id);
+    assert.equal((await call(f, "list")).entries.length, 1);
 });
 
 test("an import exceeding notebook capacity leaves the original entries intact", async () => {

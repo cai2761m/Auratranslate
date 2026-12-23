@@ -43,7 +43,7 @@ async function popup(t, values = {}, options = {}) {
         callback(
           options.disconnected
             ? undefined
-            : { ok: true, mode: options.running ? "translating" : "idle" },
+            : { ok: true, mode: options.running ? "translating" : "idle", ...options.page },
         );
         delete runtime.lastError;
       },
@@ -62,7 +62,10 @@ test("popup restores language, concrete AI model and saved modes, and expands mo
   assert.equal($("#target-language").value, "zh-CN");
   assert.equal($("#translation-service optgroup").label, "自定义供应商");
   assert.equal($("#translation-model").value, "my-model");
-  assert.equal($(".popup-header .brand"), null, "the header carries no product lockup");
+  const mark = $(".popup-header .brand-mark img");
+  assert.equal(mark?.getAttribute("src"), "../icons/icon.svg", "the header carries the toolbar mark");
+  assert.equal(mark?.getAttribute("alt"), "", "the decorative mark is hidden from assistive tech");
+  assert.equal($(".popup-header .brand-lockup").getAttribute("aria-hidden"), "true");
   assert.equal($("h1.sr-only").textContent, "AuraTranslate", "the outline keeps the product name");
   assert.equal($(".current-page"), null, "the page chip is gone from the translation screen");
   assert.equal($("#status").textContent, "", "the idle hint no longer takes a line");
@@ -179,6 +182,30 @@ test("running translations disable duplicate starts and language changes but ret
   assert.equal($("#source-language").disabled, true);
   assert.equal($("#translation-model").disabled, true);
   assert.equal($("#display-mode-toggle").disabled, false);
+});
+
+test("popup shows paragraph counts and keeps show/hide separate from a fresh translation", async t => {
+  const { $ } = await popup(t, {}, { running: true, page: {progress: {completed: 4, total: 19}} });
+  assert.equal($(".page-progress").value, 4);
+  assert.match($("#status").textContent, /4 \/ 19/);
+  const done = await popup(t, {immersiveTranslationService: "google-free"},
+    {page: {translated: true, visible: false}});
+  assert.equal(done.$("#translate-label").textContent, "显示网页译文");
+  click(done.$("#translate-page"));
+  await tick();
+  assert.equal(done.messages.at(-1).type, "IMMERSIVE_POPUP_TOGGLE");
+  click(done.$("#retranslate-page"));
+  assert.equal(done.messages.at(-1).type, "IMMERSIVE_POPUP_TRANSLATE");
+});
+
+test("swapping a concrete webpage language pair is atomic and never changes subtitle settings", async t => {
+  const ui = await popup(t, {immersiveSourceLanguage: "it", immersiveTargetLanguage: "ru"});
+  click(ui.$("#swap"));
+  await tick();
+  assert.equal(ui.settings.immersiveSourceLanguage, "ru");
+  assert.equal(ui.settings.immersiveTargetLanguage, "it");
+  assert.equal(ui.settings.targetLanguage, "zh-CN");
+  assert.equal(ui.settings.sourceLanguage, "en");
 });
 
 const catalog = {

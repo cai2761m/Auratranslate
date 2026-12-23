@@ -111,7 +111,7 @@
         return items;
     }
 
-    function parseDeepSeekTranslationContent(content, {preservePlainText = false} = {}) {
+    function parseDeepSeekTranslationContent(content, {preservePlainText = false, includeWordDetails = false} = {}) {
         const normalizeText = preservePlainText ? (value) => typeof value === "string" ? value.trim() : "" : Shared.normalizeSubtitleText;
         let parsed;
         try {
@@ -139,6 +139,10 @@
                     if (displaySourceText) {
                         result.displaySourceText = displaySourceText;
                     }
+                    if (includeWordDetails) {
+                        const details = Shared.normalizeWordDetails(item.wordDetails);
+                        if (details) result.wordDetails = details;
+                    }
                     items.push(result);
                 }
             }
@@ -156,7 +160,7 @@
                 : null;
 
         if (list) {
-            return parseDeepSeekTranslationContent(list, {preservePlainText});
+            return parseDeepSeekTranslationContent(list, {preservePlainText, includeWordDetails});
         }
 
         for (const [id, value] of Object.entries(parsed)) {

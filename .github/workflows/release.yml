@@ -37,7 +37,8 @@ jobs:
       - name: 打包扩展
         run: |
           zip -qr "auratranslate-${GITHUB_REF_NAME}.zip" \
-            manifest.json icons options popup src LICENSE
+            manifest.json icons options popup src LICENSE \
+            ui/shared/theme.css ui/shared/theme-boot.js
 
       - name: 发布 Release
         env:

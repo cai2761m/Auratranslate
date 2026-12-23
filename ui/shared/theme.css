@@ -27,6 +27,10 @@
     --accent-hover: #0e7490;
     --accent-light: #06b6d4;
     --accent-text: #0e7490;
+    /* Filled primary action. White text on --accent (#0891b2) measures 3.68:1;
+       this deeper stop keeps buttons at 5.36:1 in both themes. */
+    --accent-fill: #0e7490;
+    --accent-fill-hover: #0b5b70;
     --soft: #ecfeff;
     --soft-hover: #cffafe;
 
@@ -80,6 +84,102 @@
 
 body {
     margin: 0;
+}
+
+.update-chip {
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 5px 9px;
+    background: var(--soft);
+    color: var(--accent-text);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.update-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 14px;
+}
+
+.update-modal .modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 22, 40, .48);
+    backdrop-filter: blur(4px);
+}
+
+.update-modal .modal-panel {
+    position: relative;
+    width: min(480px, 100%);
+    max-height: calc(100dvh - 28px);
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 22px;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    color: var(--ink);
+    outline: none;
+    overflow-wrap: anywhere;
+}
+
+.update-modal h2 {
+    margin: 0 0 12px;
+    font-size: 19px;
+    line-height: 1.4;
+}
+
+.update-description, .update-notes {
+    margin: 0;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.update-notes {
+    max-height: 180px;
+    overflow-y: auto;
+    margin-top: 16px;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--subtle);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.update-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.update-actions button {
+    padding: 9px 13px;
+    border: 1px solid var(--input-border);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink);
+    font-size: 12px;
+}
+
+.update-actions .update-primary {
+    border-color: transparent;
+    background: var(--aurora-gradient);
+    color: white;
+}
+
+.update-error, .cache-settings p.update-error {
+    color: var(--danger);
+    font-size: 12px;
 }
 
 button, input, select {
@@ -167,6 +267,10 @@ button, input, select {
     --accent-hover: #22d3ee;
     --accent-light: #67e8f9;
     --accent-text: #22d3ee;
+    /* White text on this fill measures 5.36:1, and the fill itself stays above
+       3:1 against the dark surface. */
+    --accent-fill: #0e7490;
+    --accent-fill-hover: #0f7d99;
     --soft: #0d2331;
     --soft-hover: #123042;
 

@@ -24,8 +24,10 @@ AuraTranslate is an open-source browser extension for reading foreign-language a
 | Webpage translation | Read bilingual text or show only the translation, with links and common inline formatting preserved. |
 | Page context | Let AI analyze the page topic and build a shared glossary before translating paragraphs. |
 | Selection translation | Select a word or passage and click the nearby button; AI uses surrounding context to resolve meaning. |
-| Vocabulary notebook | Save text, translations, context and sources; search, add notes, track learned entries, and import/export backups. |
+| Text translation | Type or paste text in the popup, choose a language pair and service, then copy or save the translation. |
+| Vocabulary notebook | Search and sort entries, take notes, review flashcards, track progress and import or export backups. |
 | Video subtitles | Translate existing English captions on YouTube and accessible Google Drive transcripts into Simplified or Traditional Chinese. |
+| Local speech recognition | Generate timed YouTube subtitles from audio using a local Parakeet, Qwen3-ASR or Whisper service, including videos without platform captions. See the [setup guide](local-asr/README.md). |
 | Transcript and summary | On YouTube, search captions, jump to timestamps, follow playback, and generate a summary on demand. |
 | Your own services | Connect OpenAI Completion, OpenAI Responses, Anthropic Messages, or Gemini APIs; manage model catalogs and choose separate services for webpages and subtitles. |
 | Local reuse | Reuse matching translations and summaries from the browser's local cache. |
@@ -56,7 +58,7 @@ The repository includes the built popup and settings pages. **You do not need No
 **For AI webpage translation, video subtitles, and summaries:**
 
 1. Open **设置 → 翻译服务** (Settings → Translation services).
-2. Click **添加自定义供应方** (Add custom provider).
+2. Click **添加翻译服务** (Add translation service).
 3. Select the provider's API protocol, then enter its API address, your API key, and at least one exact model ID.
 4. Under **实时字幕** (Video subtitles), select that provider and model. **沉浸式翻译** (Webpage translation) inherits this selection by default; you can select another provider or model there.
 
@@ -101,8 +103,8 @@ AuraTranslate prioritizes visible text and displays matching cached translations
 [View a still image](docs/assets/immersive-preview.png).
 
 - **Keep the original close:** switch between bilingual and translation-only display using the icon beside the popup's Translate button.
-- **Hide and restore:** after translation finishes, click the floating A to hide or show the completed results.
-- **Automate per site:** expand **更多功能** (More features) to follow the global setting, always translate the current site, or never translate it. Global automatic translation is off by default.
+- The popup tracks completed paragraphs. Once translation finishes, use the main button or floating A to hide and restore results. After changing languages or models, click **↻** next to the main button to translate again.
+- Open **网站与偏好** (Site and preferences) to follow the global setting, always translate the current site, or never translate it. Global automatic translation is off by default.
 - **Hide the floating control:** use its close button to dismiss it until refresh or disable it on the current site. Manage saved sites under **设置 → 沉浸式翻译 → 禁用小球的网站**.
 - **Keep terms consistent:** with AI deep context enabled, batches share a page glossary. This adds an initial analysis step; long pages use sampled excerpts.
 
@@ -117,6 +119,16 @@ The showcase enlarges the control; its actual size is 44 px. [View a still image
 
 </details>
 
+## Text translation
+
+Open **文本翻译** in the popup, type or paste up to 3,000 characters and select a service. Click **翻译文本** or press **Ctrl + Enter** in the editor (**⌘ + Enter** on Mac). Copy the result or choose **收藏** to save it to your notebook.
+
+Text translation works even on restricted tabs. Both popup tools offer 11 languages. Choose a specific source language to enable the swap button. Text mode keeps its choices within the current popup and preselects Google when no model is configured.
+
+| Webpage translation | Text translation |
+| --- | --- |
+| ![Webpage controls](docs/assets/popup.png) | ![Text translation and saving](docs/assets/quick-translate.png) |
+
 ## Selection translation and vocabulary
 
 1. Select a word, phrase or passage on a webpage, then click the nearby translation icon (up to 3,000 characters).
@@ -124,11 +136,19 @@ The showcase enlarges the control; its actual size is 44 px. [View a still image
 3. Click **收藏到生词本** to save the source, translation, context, source link and date.
 4. Open **生词本** from the popup or settings to search entries, add notes, mark them learned, delete entries, or undo the most recent deletion.
 
+Choose **卡片复习** to review up to ten random unlearned entries from your filtered results. If all matches are learned, you can review those too. Read the original in context, then press Space or click **查看译文**. Press **←** to practice again or **→** to mark the entry learned. Each answer saves immediately. You can repeat just the missed cards at the end of the round. Review works offline.
+
+![Vocabulary review card](docs/assets/review.png)
+
 The notebook stores up to 5,000 entries locally in the current browser. Matching text and translations are deduplicated; different meanings remain separate. Export JSON for complete backups and import JSON to merge entries while preserving existing learning progress. Export CSV for spreadsheet use. Clearing translation caches preserves the notebook.
 
 Selection translation is enabled by default and can be disabled under **设置 → 划词翻译**. Translation controls do not appear inside inputs or editable areas.
 
 The default toolbar is a compact 28px icon. Under **设置 → 划词翻译 → 自定义划词工具栏**, add copy, notebook or close buttons, reorder them, choose 28/32/40px sizing, show text labels, or prefer placement above the selection. Changes save automatically and update open webpages; a live preview and reset are included.
+
+Drag the translation card's header to move it and its bottom-right handle to resize it. Both controls also accept arrow keys when focused (hold Shift for larger steps). The card stays inside the visible viewport and remembers its size for subsequent lookups on the same page.
+
+Single-word translations include phonetics, a pronunciation button, parts of speech, and examples. AI services return these details and translated examples in the same translation request. Keyless Google/Bing translation additionally queries [Free Dictionary API](https://dictionaryapi.dev/) for English entries; dictionary failures keep the translation available, with missing fields shown as unavailable. Pronunciation uses browser/device speech and requires a voice for the source language. It plays only on click and stops when the card closes. Word details are also retained in saved entries and JSON backups.
 
 ## Video tools
 
@@ -165,6 +185,8 @@ All screenshots and animations use original demo material, sample text, and simu
 
 ## Defaults and API usage
 
+The extension checks this project's GitHub Releases for stable updates once a day. When a newer version is available, the toolbar shows `NEW` and opening the popup or settings displays the version and release notes. Choose **前往更新** to open the release page and install the update. **稍后再说** dismisses automatic prompts for that version; use the popup's **新版本** button or **设置 → 通用设置 → 检查更新** to view it again.
+
 | Setting | Default and options |
 | --- | --- |
 | Webpage display | Bilingual; translation-only is also available |
@@ -184,13 +206,18 @@ Changing display mode, subtitle size, or visibility reuses completed translation
 
 ## Privacy and permissions
 
+Text translation sends your input on submission and excludes the active tab's URL, title and content. Google mode also queries Free Dictionary API for English words. Closing the popup discards your draft. Submitted text and translations may remain in the local translation cache, which you can clear under **通用设置**.
+
 No AuraTranslate account is required. Webpage text and captions are sent to the translation service you choose. AI sentence segmentation sends caption text to the subtitle service; deep page context sends the page title and source excerpts to the webpage AI service. Google mode sends webpage text to Google's public translation endpoint without browser cookies.
 
 Settings, API keys, overlay positions, translations, and summaries are stored in **browser extension local storage**. API keys are not additionally encrypted by the extension; the password field masks their display.
 
+Update checks request public release metadata from GitHub without browser cookies. They do not send webpage text, captions, or API keys.
+
 | Permission | Purpose |
 | --- | --- |
 | `storage` | Save settings, caches and vocabulary locally |
+| `alarms` | Periodically check stable GitHub releases, including when the background worker is suspended |
 | HTTP / HTTPS host access | Read webpage text and captions, render translations, and contact configured providers, including local API endpoints |
 
 Use **设置 → 通用设置 → 清空翻译缓存** to discard saved results. Subsequent translations may send new requests.
@@ -229,7 +256,7 @@ The browser checks require installed Chrome. Set `UI_BROWSER=msedge` to use inst
 | `npm run build:check` | Check that committed UI bundles match their sources; also runs before `npm test` |
 | `npm run preview` | Preview the popup and settings at `http://127.0.0.1:5174` with simulated browser APIs |
 | `npm run test:ui:browser` | Check the production UI, floating control, player tools, and settings in a browser |
-| `npm run test:vocabulary:browser` | Load the real extension in isolated Chrome and check selection, vocabulary, backups and mobile layouts with a local provider fixture |
+| `npm run test:vocabulary:browser` | Load the real extension in isolated Chrome and check text translation, selection, flashcards, backups and mobile layouts with a local provider fixture |
 | `npm run icons` | Regenerate extension icons |
 
 | Directory | Contents |

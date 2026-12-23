@@ -29,7 +29,11 @@ export function Modal({
             const target = opener.current;
             // Wait until React removes inert from the underlying page/dialog.
             queueMicrotask(() => {
-                if (target?.isConnected) target.focus();
+                if (target?.isConnected && !target.closest("[inert]")) {
+                    const fallback = target.disabled && returnFocus &&
+                        [...document.querySelectorAll(returnFocus)].find(node => !node.disabled);
+                    (fallback || target).focus();
+                }
             });
         };
     }, [open, initialFocus, returnFocus]);

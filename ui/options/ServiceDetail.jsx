@@ -40,10 +40,13 @@ export function ServiceDetail({
             >
                 <div className="service-detail-head">
                     <div>
-                        <p className="section-kicker" id="detail-kind">
-                            {Core.TRANSLATION_SERVICE_PROTOCOLS[service?.apiProtocol] || "OpenAI Completion"}
-                        </p>
                         <h3 id="detail-name">{service?.name || ""}</h3>
+                        <p className="detail-description" id="detail-description">
+                            <span id="detail-kind">
+                                {Core.TRANSLATION_SERVICE_PROTOCOLS[service?.apiProtocol] || "OpenAI Completion"}
+                            </span>
+                            {" · "}连接信息与模型目录
+                        </p>
                     </div>
                     <div className="service-actions" id="detail-actions">
                         <button
@@ -64,9 +67,6 @@ export function ServiceDetail({
                         </button>
                     </div>
                 </div>
-                <p className="detail-description" id="detail-description">
-                    管理连接信息和可用模型。
-                </p>
                 <div id="detail-connection">
                     <label className="field">
                         <span>API Key</span>

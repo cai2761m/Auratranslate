@@ -91,6 +91,11 @@ export function settingsPatch(settings) {
         "sourceLanguage",
         "targetLanguage",
         "subtitleEnabled",
+        "subtitleSource",
+        "localAsrUrl",
+        "localAsrToken",
+        "localAsrEngine",
+        "localAsrWhisperModel",
     ];
     return {
         ...Object.fromEntries(fields.map((key) => [key, s[key]])),

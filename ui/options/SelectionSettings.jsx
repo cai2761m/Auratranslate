@@ -19,11 +19,10 @@ export function SelectionSettings({settings, update, hidden, navigate}) {
     }
     return (
         <section id="selection-settings" className="settings-section" role="tabpanel"
-                 aria-labelledby="tab-selection-settings" tabIndex={0} hidden={hidden}>
+                 aria-labelledby="tab-selection-settings" hidden={hidden}>
             <div className="section-heading">
-                <p className="section-kicker">Selection</p>
                 <h2>划词翻译</h2>
-                <p>选中一个单词、短语或段落，在阅读的位置查看译文。</p>
+                <p>选中文字后，在附近显示翻译工具栏。</p>
             </div>
             <label className="toggle">
                 <input id="selectionTranslationEnabled" type="checkbox"

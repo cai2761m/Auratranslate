@@ -16,7 +16,7 @@ export function DisabledSites({settings, update}) {
     }
     return (
         <div className="disabled-sites-settings">
-            <h3 className="preference-heading">禁用小球的网站</h3>
+            <h3 className="preference-heading">禁用悬浮按钮的网站</h3>
             <form className="disabled-site-add" onSubmit={add}>
                 <input id="disabled-site-input" type="text" value={input} onChange={(event) => setInput(event.target.value)} placeholder="example.com" aria-label="网站域名" aria-describedby={error ? "disabled-site-error" : undefined}/>
                 <button id="add-disabled-site" type="submit" className="secondary"><Icon name="plus"/>添加</button>

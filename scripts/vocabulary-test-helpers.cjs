@@ -3,7 +3,8 @@ const Core = require("../src/shared.js");
 const {loadBackground} = require("./extension-scripts.cjs");
 const copy = value => JSON.parse(JSON.stringify(value));
 
-function vocabularyFixture({mode = "worker", protocol = "openai-compatible", storage = {}, fetch} = {}) {
+function vocabularyFixture({mode = "worker", protocol = "openai-compatible", storage = {}, fetch,
+                            sender = {url: "https://example.org/read", tab: {title: "Reading"}}} = {}) {
     const data = {translationServices: [{id: "provider", name: "Fixture", apiProtocol: protocol,
         baseUrl: "https://provider.test/v1", apiKey: "fixture-key", models: [{id: "model"}]}],
         translationServiceId: "provider", translationModelId: "model", ...storage};
@@ -15,7 +16,7 @@ function vocabularyFixture({mode = "worker", protocol = "openai-compatible", sto
             getManifest: () => ({version: "0.3.2"}),
             getURL: path => `https://extension.test/${path}`,
             onMessage: {addListener(fn) {receiver = fn;}},
-            sendMessage(message, done) {messages.push(message); receiver(message, {url: "https://example.org/read", tab: {title: "Reading"}}, done);},
+            sendMessage(message, done) {messages.push(message); if (receiver(message, sender, done) === false) done?.();},
         },
         tabs: {create(options, done) {opened.push(options); done?.({id: 1});}},
         storage: {
@@ -55,7 +56,11 @@ function vocabularyFixture({mode = "worker", protocol = "openai-compatible", sto
                 : protocol === "openai-responses" ? payload.input[0].content : payload.messages.at(-1).content);
             requests.at(-1).input = input;
             const content = JSON.stringify({items: input.items.map(item => ({id: item.id,
-                translatedText: item.text === "bank" ? /river bank/i.test(item.context) ? "河岸" : "银行" : `译文 ${item.text}`}))});
+                translatedText: item.text === "bank" ? /river bank/i.test(item.context) ? "河岸" : "银行" : `译文 ${item.text}`,
+                ...(item.includeWordDetails ? {wordDetails: {phonetic: "/bæŋk/", language: "en",
+                    meanings: [{partOfSpeech: "n.", meaning: /river bank/i.test(item.context) ? "河流的岸边" : "提供金融服务的机构"}],
+                    examples: [{text: /river bank/i.test(item.context) ? "We sat on the river bank." : "She works at a bank.",
+                        translation: /river bank/i.test(item.context) ? "我们坐在河岸上。" : "她在银行工作。"}]}} : {})}))});
             const response = protocol === "gemini" ? {candidates: [{content: {parts: [{text: content}]}, finishReason: "STOP"}]}
                 : protocol === "anthropic" ? {content: [{type: "text", text: content}], stop_reason: "end_turn"}
                 : protocol === "openai-responses" ? {status: "completed", output: [{type: "message", content: [{type: "output_text", text: content}]}]}

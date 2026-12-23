@@ -13,6 +13,7 @@
 
 // --- Caption track selection and prepared-cue cache ---
 function resetVideoState(videoId, track, trackFingerprint, transcript) {
+    if (typeof stopLocalAsr === "function") stopLocalAsr();
     state.videoId = videoId || "";
     state.track = track;
     state.transcript = transcript || null;
@@ -129,7 +130,9 @@ function preparedCaptionCacheKey(videoId, trackFingerprint) {
     // saved cue layout independent of those display/transport details.
     const trackIdentity = IS_DRIVE_PLAYER
         ? ["drive"]
-        : ["youtube", track && track.languageCode || "", track && track.kind || "", track && track.vssId || ""];
+        : settings.subtitleSource === "local-asr"
+            ? ["local-asr", trackFingerprint]
+            : ["youtube", track && track.languageCode || "", track && track.kind || "", track && track.vssId || ""];
     const parts = [
         videoId, ...trackIdentity, settings.sourceLanguage,
         Core.MERGE_VERSION, settings.cacheVersion || "1",

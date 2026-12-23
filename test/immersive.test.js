@@ -1158,6 +1158,27 @@ test("popup messages start translation without toggling results and pass a stabl
   assert.equal(requests[0].preferences.translationApiKey,undefined);
 });
 
+test("popup visibility and floating control share state without retranslating", async t => {
+  let listener;
+  const {document, requests} = await translatePage(t, paragraphs(2), {
+    setup(window) {
+      window.chrome.runtime.onMessage = {addListener(fn) { listener = fn; }};
+    },
+  });
+  const message = type => {
+    let result;
+    listener({type}, {}, value => {result = value;});
+    return result;
+  };
+  const count = requests.length;
+  assert.equal(message("IMMERSIVE_POPUP_STATUS").visible, true);
+  assert.equal(message("IMMERSIVE_POPUP_TOGGLE").visible, false);
+  assert.ok(document.documentElement.classList.contains("ytbt-immersive-hidden"));
+  document.querySelector(".ytbt-immersive-tab").click();
+  assert.equal(message("IMMERSIVE_POPUP_STATUS").visible, true);
+  assert.equal(requests.length, count);
+});
+
 test("website rules override global automatic translation and default stays manual", async (t) => {
   for (const [global,rule,expected] of [[false,'always','done'],[true,'never','idle'],[true,undefined,'done'],[false,undefined,'idle']]) {
     const {requests} = await translatePage(t, paragraphs(1), {

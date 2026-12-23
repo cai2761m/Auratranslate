@@ -9,6 +9,8 @@ import {GeneralSettings} from "./GeneralSettings";
 import {SelectionSettings} from "./SelectionSettings";
 import {Vocabulary} from "./Vocabulary";
 import {Icon} from "../shared/Icon";
+import {useUpdates} from "../shared/useUpdates";
+import {UpdateNotice} from "../shared/UpdateNotice";
 
 const PAGES = [
     ["translation-services", "翻译服务", "供应方与模型目录"],
@@ -23,13 +25,16 @@ const currentPage = () =>
     PAGES[0][0];
 
 export function OptionsApp() {
+    const updates = useUpdates();
     const {settings, update, status, clearCache} = useSettings();
     const [page, setPage] = useState(currentPage);
     const [selectedId, setSelectedId] = useState("");
     const [draft, setDraft] = useState(undefined);
     const [testing, setTesting] = useState(null);
     const [picking, setPicking] = useState(false);
-    const modal = draft !== undefined || !!testing;
+    const [review, setReview] = useState(null);
+    const modal = draft !== undefined || !!testing || !!review;
+    const updateOpen = !!updates.prompt && !modal && !picking;
     const service =
         settings &&
         (Core.findTranslationService(settings.translationServices, selectedId) ||
@@ -48,6 +53,7 @@ export function OptionsApp() {
         };
     }, []);
     useEffect(() => {
+        if (page !== "vocabulary") setReview(null);
         document.title = `${PAGES.find(([id]) => id === page)[1]} · AuraTranslate 设置`;
         const revealTab = () => {
             const nav = document.querySelector(".sidebar-nav");
@@ -80,7 +86,7 @@ export function OptionsApp() {
                 window.scrollY -
                 20,
             ),
-            behavior: "smooth",
+            behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
         });
     }
 
@@ -128,7 +134,11 @@ export function OptionsApp() {
         <main className="page">
             <h1 className="sr-only">AuraTranslate 设置</h1>
             <div className="settings-layout">
-                <aside className="settings-sidebar" inert={modal || picking}>
+                <aside className="settings-sidebar" inert={modal || picking || updateOpen}>
+                    <div className="settings-brand" aria-hidden="true">
+                        <img src="../icons/icon.svg" alt="" width="34" height="34"/>
+                        <strong>AuraTranslate</strong>
+                    </div>
                     <nav
                         className="sidebar-nav"
                         role="tablist"
@@ -145,20 +155,20 @@ export function OptionsApp() {
                                 aria-controls={id}
                                 aria-selected={page === id}
                                 tabIndex={page === id ? 0 : -1}
+                                title={desc}
                                 onClick={() => navigate(id)}
                                 onKeyDown={(event) => navigateKey(event, index)}
                             >
                                 <Icon name={["services", "subtitles", "webpage", "translate", "book", "settings"][index]}/>
                                 <span className="sidebar-copy">
-                  <span className="sidebar-title">{label}</span>
-                  <span className="sidebar-desc">{desc}</span>
-                </span>
+                                    <span className="sidebar-title">{label}</span>
+                                </span>
                             </button>
                         ))}
                     </nav>
                 </aside>
                 <div className="settings-content">
-                    <div id="settings-form" className="panel" inert={modal || picking}>
+                    <div id="settings-form" className="panel" inert={modal || picking || updateOpen}>
                         {settings && (
                             <>
                                 <section
@@ -166,19 +176,16 @@ export function OptionsApp() {
                                     className="settings-section"
                                     role="tabpanel"
                                     aria-labelledby="tab-translation-services"
-                                    tabIndex={0}
                                     hidden={page !== "translation-services"}
                                 >
                                     <div className="section-heading">
-                                        <p className="section-kicker">Providers</p>
                                         <h2>翻译服务</h2>
-                                        <p>
-                                            连接你的 AI 服务，为网页与字幕选择合适的翻译模型。
-                                        </p>
+                                        <p>网页、文本、字幕和划词翻译共用的服务与模型。</p>
                                     </div>
-                                    <div className="services-workspace">
+                                    <div className={`services-workspace${service ? "" : " is-empty"}`}>
                                         <aside
                                             className="services-sidebar"
+                                            hidden={!service}
                                             aria-label="翻译服务列表"
                                         >
                                             <div className="services-scroll">
@@ -218,16 +225,9 @@ export function OptionsApp() {
                                                             </button>
                                                         ))}
                                                     </div>
-                                                    <p
-                                                        className="service-empty"
-                                                        id="custom-service-empty"
-                                                        hidden={!!settings.translationServices.length}
-                                                    >
-                                                        暂无自定义供应方
-                                                    </p>
                                                 </div>
                                             </div>
-                                            <div className="services-add">
+                                            {service && <div className="services-add">
                                                 <button
                                                     type="button"
                                                     id="add-service"
@@ -235,7 +235,7 @@ export function OptionsApp() {
                                                 >
                                                     <Icon name="plus"/> 添加翻译服务
                                                 </button>
-                                            </div>
+                                            </div>}
                                         </aside>
                                         <ServiceDetail
                                             service={service}
@@ -257,12 +257,13 @@ export function OptionsApp() {
                                         {!service && (
                                             <div className="service-welcome">
                                                 <span className="welcome-icon"><Icon name="services"/></span>
-                                                <h3>连接第一个翻译服务</h3>
-                                                <p>添加兼容 OpenAI 的服务地址和模型，<br/>开始使用 AI 翻译。</p>
-                                                <button type="button" className="secondary"
+                                                <h3>连接你的 AI 翻译服务</h3>
+                                                <p>填写 API 地址、密钥和模型，即可使用 AI 翻译和视频总结。<br/>支持 OpenAI、Anthropic 和 Gemini。</p>
+                                                <button type="button" id="add-service"
                                                         onClick={() => setDraft(null)}>
-                                                    添加翻译服务 <Icon name="arrow"/>
+                                                    <Icon name="plus"/>添加翻译服务
                                                 </button>
+                                                <small>没有密钥？打开扩展弹窗，选择「Google 翻译 · 免 Key」即可翻译网页和文本。</small>
                                             </div>
                                         )}
                                     </div>
@@ -281,8 +282,10 @@ export function OptionsApp() {
                                 />
                                 <SelectionSettings settings={settings} update={update}
                                                    hidden={page !== "selection-settings"} navigate={navigate}/>
-                                <Vocabulary hidden={page !== "vocabulary"} navigate={navigate}/>
+                                <Vocabulary hidden={page !== "vocabulary"} navigate={navigate}
+                                            review={review} setReview={setReview}/>
                                 <GeneralSettings
+                                    updates={updates}
                                     settings={settings}
                                     update={update}
                                     clearCache={clearCache}
@@ -306,6 +309,7 @@ export function OptionsApp() {
             {testing && (
                 <ModelTestDialog service={testing} onClose={() => setTesting(null)}/>
             )}
+            <UpdateNotice updates={updates} blocked={modal || picking}/>
         </main>
     );
 }

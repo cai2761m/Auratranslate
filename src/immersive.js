@@ -16,8 +16,12 @@
         chrome.runtime.onMessage?.addListener((message, _sender, sendResponse) => {
             if (message.type === "IMMERSIVE_POPUP_TRANSLATE") {
                 if (state.mode !== "translating") App.translateCurrentPage();
+            } else if (message.type === "IMMERSIVE_POPUP_TOGGLE") {
+                App.syncPageIdentity();
+                App.toggleTranslations();
             } else if (message.type !== "IMMERSIVE_POPUP_STATUS") return;
-            sendResponse({ok: true, mode: state.mode, translated: state.translated, status: state.panelStatusText});
+            sendResponse({ok: true, mode: state.mode, translated: state.translated, visible: state.visible,
+                progress: state.mode === "translating" ? state.progress : null, status: state.panelStatusText});
         });
         chrome.storage.onChanged?.addListener((changes, area) => {
             if (area !== "local") return;

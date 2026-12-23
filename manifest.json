@@ -26,7 +26,8 @@
     }
   },
   "permissions": [
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.youtube.com/*",
@@ -49,7 +50,9 @@
       "src/shared-vocabulary.js",
       "src/shared.js",
       "src/background-core.js",
+      "src/background-updates.js",
       "src/background-subtitles.js",
+      "src/background-asr.js",
       "src/background-immersive.js",
       "src/background-google.js",
       "src/background-requests.js",
@@ -80,6 +83,7 @@
         "src/ui/content-ui.js",
         "src/content-core.js",
         "src/content-captions.js",
+        "src/content-asr.js",
         "src/content-translation.js",
         "src/content-player.js",
         "src/content-overlay.js",
@@ -110,6 +114,7 @@
         "src/ui/content-ui.js",
         "src/content-core.js",
         "src/content-captions.js",
+        "src/content-asr.js",
         "src/content-translation.js",
         "src/content-player.js",
         "src/content-overlay.js",
